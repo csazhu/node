@@ -50,9 +50,10 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin, UIVersionMixin
         self.sort_state = 0
         self.tree_headers = {}
         # 最佳战绩 tab：独立的难度筛选与排序状态
+        # 默认按时长由低到高（durationSec 升序 ▲）展示，其余排序逻辑与近期战绩同款
         self.best_tree_headers = {}
-        self.best_sort_col = None
-        self.best_sort_state = 0
+        self.best_sort_col = "duration"
+        self.best_sort_state = 1
         self.heroes_list = []
         # 英雄筛选两阶段：输入框文本只用来收窄下拉候选，只有从下拉「选中」的值
         # 才写入 hero_selected 并真正筛选列表（recent=近期 / best=最佳），

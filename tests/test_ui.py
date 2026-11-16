@@ -518,6 +518,23 @@ class TestGuiBehaviour(unittest.TestCase):
         self.assertEqual(bps, ["+100", "+300"], "第一下升序：100 在前、300 在后")
         self.assertEqual(str(self.app.lbl_best_sort_hint.cget("text")), "排序：勇士积分 ▲")
 
+    def test_best_default_sorts_duration_ascending(self):
+        """最佳战绩默认按时长由低到高（升序 ▲）排序，无需点表头。"""
+        self.assertEqual(self.app.best_sort_col, "duration")
+        self.assertEqual(self.app.best_sort_state, 1)
+        rows = [
+            make_row("甲", sec=1800, difficulty="N8"),  # 30:00
+            make_row("乙", sec=600, difficulty="N8"),   # 10:00
+            make_row("丙", sec=1200, difficulty="N8"),  # 20:00
+        ]
+        self.app.rows = rows
+        self.app.best_diff_var.set("N8")
+        self.app._render_best()
+        durs = [self.app.best_tree.item(i, "values")[3] for i in self.app.best_tree.get_children()]
+        self.assertEqual(durs, ["10:00", "20:00", "30:00"], "默认时长升序：短在前、长在后")
+        self.assertEqual(str(self.app.lbl_best_sort_hint.cget("text")), "排序：时长 ▲")
+        self.assertIn("▲", self.app.best_tree.heading("duration", "text"))
+
     def test_scroll_position_restored_after_rebuild(self):
         self.app.rows = [make_row(bp=i) for i in range(30)]
         self.app.apply_filter()
