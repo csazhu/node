@@ -1,0 +1,167 @@
+"""多人身份导入、合并排重与三人界面回归（离线）。"""
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+import app as A  # noqa: E402
+import storage  # noqa: E402
+from dota_stats import identity, properties  # noqa: E402
+
+CFG = {"userId": "111", "refreshToken": "RT", "tzOffset": 8,
+       "gameDayStartHour": 8, "taskPoints": 300}
+
+
+def raw(ended, hero="nevermore"):
+    return {"endedAt": ended, "durationSec": 1200, "battlePoints": 100,
+            "heroName": "npc_dota_hero_" + hero, "win": True, "difficulty": 8}
+
+
+def make_files(tmp, uid, matches):
+    cfg_file = os.path.join(tmp, "config.json")
+    db_file = os.path.join(tmp, "other.db")
+    with open(cfg_file, "w", encoding="utf-8") as f:
+        json.dump({"userId": uid, "refreshToken": "OTHER_RT"}, f)
+    storage.init_db(db_file)
+    storage.upsert_matches(db_file, uid, matches)
+    return cfg_file, db_file
+
+
+class TestIdentityLogic(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="dota-people-")
+        self.db = os.path.join(self.tmp, "main.db")
+        storage.init_db(self.db)
+        self.cfg_file, self.db_file = make_files(self.tmp, "222", [
+            raw("2026-11-01T12:00:00.000Z"), raw("2026-11-02T12:00:00.000Z")])
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_import_twice_dedupes_and_persists(self):
+        people = identity.load(CFG, self.tmp)
+        self.assertEqual(len(people), 1)
+        _, msg = identity.import_person(people, self.tmp, self.db,
+                                        8, 8, "Sniper", self.cfg_file, self.db_file)
+        self.assertIn("新增 2 场", msg)
+        _, msg = identity.import_person(people, self.tmp, self.db,
+                                        8, 8, "Sniper", self.cfg_file, self.db_file)
+        self.assertIn("新增 0 场", msg)
+        back = identity.load(CFG, self.tmp)
+        self.assertEqual(len(back), 2)
+        self.assertEqual(back[1]["refresh_token"], "OTHER_RT")
+        self.assertEqual(storage.count_matches(self.db, "222"), 2)
+
+    def test_self_config_renames_self_without_extra_slot(self):
+        folder = os.path.join(self.tmp, "self")
+        os.makedirs(folder, exist_ok=True)
+        cfg_file, db_file = make_files(folder, "111", [])
+        people = identity.load(CFG, self.tmp)
+        identity.import_person(people, self.tmp, self.db, 8, 8,
+                               "猪猪", cfg_file, db_file)
+        back = identity.load(CFG, self.tmp)
+        self.assertEqual(len(back), 1)
+        self.assertEqual(back[0]["name"], "猪猪")
+
+    def test_invalid_files_are_rejected(self):
+        bad = os.path.join(self.tmp, "bad.json")
+        with open(bad, "w", encoding="utf-8") as f:
+            f.write("{}")
+        with self.assertRaises(ValueError):
+            identity.read_config(bad)
+        with self.assertRaises(ValueError):
+            identity.read_db_count(bad)
+
+    def test_properties_from_info_snapshot(self):
+        info = {"properties": [
+            {"name": "property_cooldown_percentage", "level": 8},
+            {"name": "property_flying", "level": 8}]}
+        levels = properties.level_map(info)
+        self.assertEqual(levels["property_cooldown_percentage"], 8)
+        self.assertEqual(properties.display_level(
+            "property_flying", 8, True), "已激活")
+        self.assertEqual(len(properties.PROPERTY_ROWS), 26)
+
+
+class TestPeopleGui(unittest.TestCase):
+    def setUp(self):
+        self.root = A.tk.Tk()
+        self.root.withdraw()
+        self.tmp = tempfile.mkdtemp(prefix="dota-people-ui-")
+        cfg = dict(CFG, dbPath=os.path.join(self.tmp, "ui.db"))
+        with mock.patch.object(A, "load_json", side_effect=lambda n: dict(cfg)
+                               if n == "config.json" else {"nevermore": "影魔"}):
+            self.app = A.App(self.root)
+        self.app.fetcher.fetch_ranking = lambda: {"rank": 12}
+        self.app.fetcher.fetch_info = lambda: {}
+        self.app.fetcher.fetch_recent = lambda: {"matches": []}
+
+    def tearDown(self):
+        self.app._on_close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_sync_window_has_three_named_entries_and_self(self):
+        self.app._show_sync_window()
+        win = self.app._sync_window
+        self.assertIn("无需同步", str(win.lbl_self.cget("text")))
+        self.assertEqual(set(win.person_buttons), set(identity.KNOWN_NAMES))
+        self.assertTrue(all(b is not None for b in win.person_buttons.values()))
+
+    def test_import_requires_both_files(self):
+        ok, msg = self.app.import_person("Sniper", "", "")
+        self.assertFalse(ok)
+        self.assertIn("两份文件", msg)
+
+    def test_import_merges_rows_and_updates_filters(self):
+        cfg_file, db_file = make_files(self.tmp, "222", [
+            raw("2026-11-01T12:00:00.000Z"),
+            raw("2026-11-02T12:00:00.000Z", "invoker")])
+        self.app.rows = []
+        with mock.patch.object(self.app, "_begin_fetch"), \
+                mock.patch.object(self.app, "_load_from_db"):
+            ok, msg = self.app.import_person("Sniper", cfg_file, db_file)
+        self.assertTrue(ok, msg)
+        self.assertEqual(len(self.app.identities), 2)
+        self.assertEqual(set(self._who_values()), {"自己", "Sniper", "全部"})
+        self.assertEqual(len(self.app._card_slots), 2)
+        self.assertEqual(storage.count_matches(self.app.db_path, "222"), 2)
+
+    def _who_values(self):
+        return list(self.app._who_combos["recent"]["values"])
+
+    def test_right_click_filters_hero_and_reset_clears(self):
+        self.app.rows = [self._row("影魔"), self._row("火枪")]
+        self.app.heroes_list = ["影魔", "火枪"]
+        self.app._filter_hero_from_menu("recent", "影魔")
+        self.assertEqual(self.app.hero_selected["recent"], "影魔")
+        self.assertEqual(len(self.app.tree.get_children()), 1)
+        self.app.who_selected["recent"] = "Sniper"
+        self.app._day_filter = "2026-11"
+        self.app._reset_query()
+        self.assertEqual(self.app.hero_selected["recent"], "全部英雄")
+        self.assertEqual(self.app.who_selected["recent"], "自己")
+        self.assertEqual(self.app._day_filter, "全部")
+
+    @staticmethod
+    def _row(hero):
+        return {"time": "2026-11-01 20:00:00", "difficulty": "N8", "hero": hero,
+                "awaken": False, "disconnected": False, "win": True,
+                "durationText": "20:00", "durationSec": 1200, "battlePoints": 100,
+                "kills": 1, "deaths": 2, "assists": 3, "who": "自己"}
+
+    def test_property_window_shows_all_people(self):
+        self.app._show_property_window()
+        win = self.app._property_window
+        self.assertEqual(win.tree["columns"], ("属性", "自己（自己）"))
+        self.assertEqual(len(win.tree.get_children()), len(properties.PROPERTY_ROWS))
+
+
+if __name__ == "__main__":
+    unittest.main()

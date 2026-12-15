@@ -34,6 +34,7 @@ def _difficulty_sort_key(r):
 # 用原始数值排序，不用带千分位/单位的显示字符串
 SORT_KEYS = {
     "time": lambda r: r.get("time", ""),
+    "who": lambda r: r.get("who", ""),
     "difficulty": _difficulty_sort_key,
     "hero": lambda r: r.get("hero", ""),
     "duration": lambda r: r.get("durationSec", 0),

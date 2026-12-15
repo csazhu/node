@@ -115,6 +115,29 @@ def upsert_matches(db_path, user_id, matches, tz_offset=8, start_hour=8):
     return inserted
 
 
+def import_matches_from_db(src_path, dst_path, user_id, tz_offset=8, start_hour=8):
+    """从另一个 matches.db 合并对局到本库，按 (user_id, endedAt) 排重。
+
+    源文件只读、不改；其 user_id 可能是对方自己的编号，统一重键为目标 uid。
+    返回真正新增的场数（重复导入返回 0）。
+    """
+    with connect(src_path) as src:
+        rows = src.execute("SELECT raw_json, ended_at FROM matches").fetchall()
+    matches = []
+    for raw, ended in rows:
+        try:
+            m = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(m, dict):
+            continue
+        if not m.get("endedAt") and ended:
+            m["endedAt"] = ended
+        if m.get("endedAt"):
+            matches.append(m)
+    return upsert_matches(dst_path, user_id, matches, tz_offset, start_hour)
+
+
 def count_matches(db_path, user_id):
     with connect(db_path) as conn:
         return conn.execute(

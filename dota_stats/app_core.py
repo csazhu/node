@@ -1,10 +1,12 @@
 """App 主类：组合各职责 Mixin，负责状态初始化与关窗收尾。"""
 
 import json
+import os
 import queue
 import threading
 import time
 import storage
+from . import identity
 import tkinter as tk
 from .config import APP_DIR, APP_VERSION, AUTO_REFRESH_INTERVAL_MS, load_json
 from .network import DataFetcher, RefreshController, configure_proxy
@@ -12,12 +14,14 @@ from .theme import BG
 from .updater import is_newer
 from .ui_build import UIBuildMixin
 from .ui_fetch import UIFetchMixin
+from .ui_people import UIPeopleMixin
 from .ui_render import UIRenderMixin
 from .ui_sync import UISyncMixin
 from .ui_version import UIVersionMixin
 
 
-class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin, UIVersionMixin):
+class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
+          UIVersionMixin, UIPeopleMixin):
     """主窗口：由各职责 Mixin 组合，状态与生命周期在此初始化。"""
     def __init__(self, root):
         self.root = root
@@ -49,6 +53,7 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin, UIVersionMixin
         self.sort_col = None
         self.sort_state = 0
         self.tree_headers = {}
+        self._tree_rows = {"recent": {}, "best": {}}
         # 最佳战绩 tab：独立的难度筛选与排序状态
         # 默认按时长由低到高（durationSec 升序 ▲）展示，其余排序逻辑与近期战绩同款
         self.best_tree_headers = {}
@@ -97,6 +102,21 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin, UIVersionMixin
         self.day_start_hour = int(self.cfg.get("gameDayStartHour", 8))
         self.db_path = storage.resolve_db_path(self.cfg, APP_DIR)
         storage.init_db(self.db_path)
+        # 多人身份：自己 + 已导入伙伴；profiles / fetchers / 快照都按 uid 分桶
+        # 身份文件放在本地库同目录：测试用临时 dbPath 时就不会污染真实目录
+        self.APP_DIR = os.path.dirname(os.path.abspath(self.db_path))
+        self.identities = identity.load(self.cfg, self.APP_DIR)
+        self.self_name = next((p["name"] for p in self.identities if p["is_self"]), "自己")
+        self.profiles = {self.uid: self.profile}
+        for person in self.identities:
+            if not person["is_self"]:
+                self.profiles[person["uid"]] = dict(self.profile)
+        self.fetchers = {self.uid: self.fetcher}
+        for person in self.identities:
+            if not person["is_self"]:
+                self.fetchers[person["uid"]] = self.fetcher.for_identity(person)
+        self._import_windows = {}
+        self._property_window = None
         self.months = []
         self._months_rendered = False
         self._last_db_sig = None
@@ -105,6 +125,13 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin, UIVersionMixin
         self.month_filter_var = tk.StringVar(value="全部")
         self._day_filter = "全部"
         self._month_filter = "全部"
+        # 「谁的」筛选：统计与战绩各自独立，默认只看自己
+        self.who_selected = {
+            "stats_day": self.self_name, "stats_month": self.self_name,
+            "recent": self.self_name, "best": self.self_name,
+        }
+        self._who_vars = {}
+        self._who_combos = {}
         self._day_filter_cands = []
         self._month_filter_cands = []
         # 每日/每月统计表头排序：0=原始顺序 / 1=升序 / 2=降序，与战绩表三态同款；
@@ -173,6 +200,13 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin, UIVersionMixin
             except Exception:
                 pass
             self._sync_window = None
+        for win in list(getattr(self, "_import_windows", {}).values()) + [
+                getattr(self, "_property_window", None)]:
+            try:
+                if win is not None:
+                    win.destroy()
+            except Exception:
+                pass
         self.root.destroy()
 
     # ================= 启动从库回填（SQLite 单一数据源） =================
@@ -183,18 +217,21 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin, UIVersionMixin
         在联网之前让界面立刻有内容，断网也能看到上次的数据。
         """
         try:
-            rank_raw = storage.load_snapshot(self.db_path, self.uid, "ranking")
-            if rank_raw:
-                ranking = json.loads(rank_raw)
-                self.profile["rank"] = ranking.get("rank", "-")
-                self._last_rank = self.profile["rank"]
-            info_raw = storage.load_snapshot(self.db_path, self.uid, "info")
-            if info_raw:
-                info = json.loads(info_raw)
-                fields = self._info_fields(info)
-                self.profile.update(fields)
-                self._last_info_fields = fields
-            self._render_cards()
+            for person in self.identities:
+                uid = person["uid"]
+                profile = self.profiles.setdefault(uid, dict(self.profile))
+                rank_raw = storage.load_snapshot(self.db_path, uid, "ranking")
+                if rank_raw:
+                    profile["rank"] = json.loads(rank_raw).get("rank", "-")
+                    if uid == self.uid:
+                        self._last_rank = profile["rank"]
+                info_raw = storage.load_snapshot(self.db_path, uid, "info")
+                if info_raw:
+                    fields = self._info_fields(json.loads(info_raw))
+                    profile.update(fields)
+                    if uid == self.uid:
+                        self._last_info_fields = fields
+            self._render_cards(force=True)
             self._render_member_table()
             self._on_self_toggle(keep_manual=True)
         except Exception:

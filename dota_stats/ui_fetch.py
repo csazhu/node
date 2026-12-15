@@ -118,6 +118,7 @@ class UIFetchMixin:
         self._round = {
             "seq": seq, "ranking": None, "info": None, "recent": None,
             "warnings": [], "failed": set(), "done": 0, "changed": False,
+            "total": 3 * len(self.identities),
         }
         if not self._rendered_once:
             if not str(self.lbl_status.cget("text")).startswith("用户"):
@@ -127,14 +128,14 @@ class UIFetchMixin:
         retry_s = float(self.cfg.get(
             "fetchRetryIntervalMs", FETCH_RETRY_INTERVAL_S * 1000)) / 1000
         specs = (
-            ("ranking", self.fetcher.fetch_ranking, "排行榜"),
-            ("info", self.fetcher.fetch_info, "会员/赛季资料"),
-            ("recent", self.fetcher.fetch_recent, "近期战绩"),
+            ("ranking", "fetch_ranking", "排行榜"),
+            ("info", "fetch_info", "会员/赛季资料"),
+            ("recent", "fetch_recent", "近期战绩"),
         )
         threads = []
         self._round_threads = threads
 
-        def worker(k, f, lab):
+        def worker(k, f, lab, uid):
             """单接口线程：重试到成功或次数用尽；组结束/被抢占即 return，线程随之关闭。
 
             所有接口（排行榜 / 会员赛季资料 / 近期战绩）都在此线程里异步写入 SQLite，
@@ -149,20 +150,13 @@ class UIFetchMixin:
                 if cancel.is_set() or self._closed:
                     return
                 if err or res is None:
-                    self._results.put((k, res, err, lab, seq))
+                    self._results.put((k, res, err, lab, seq, uid))
                     return
                 try:
-                    if k == "ranking":
-                        # 排行榜：整包响应异步写库，返回内容是否变化
+                    if k in ("ranking", "info"):
+                        # 快照按 uid 分桶，三人各自独立比对变化
                         changed = storage.save_snapshot(
-                            self.db_path, self.uid, "ranking",
-                            json.dumps(res, ensure_ascii=False, separators=(",", ":")),
-                        )
-                        res = {"__db_written__": True, "changed": changed}
-                    elif k == "info":
-                        # 会员/赛季资料：整包响应异步写库，返回内容是否变化
-                        changed = storage.save_snapshot(
-                            self.db_path, self.uid, "info",
+                            self.db_path, uid, k,
                             json.dumps(res, ensure_ascii=False, separators=(",", ":")),
                         )
                         res = {"__db_written__": True, "changed": changed}
@@ -171,26 +165,29 @@ class UIFetchMixin:
                         matches = res if isinstance(res, list) else (
                             res.get("matches") if isinstance(res, dict) else None) or []
                         inserted = storage.upsert_matches(
-                            self.db_path, self.uid, matches,
+                            self.db_path, uid, matches,
                             self.tz_offset, self.day_start_hour,
                         )
                         res = {"__db_written__": True, "inserted": inserted}
                 except Exception as e:
                     err = f"写库失败：{e}"
-                self._results.put((k, res, err, lab, seq))
+                self._results.put((k, res, err, lab, seq, uid))
             finally:
                 try:
                     threads.remove(threading.current_thread())
                 except ValueError:
                     pass
 
-        for key, fn, label in specs:
-            t = threading.Thread(
-                target=worker, args=(key, fn, label), daemon=True,
-                name=f"fetch-{key}-{seq}",
-            )
-            threads.append(t)
-            t.start()
+        for person in self.identities:
+            uid = person["uid"]
+            fetcher = self.fetchers.get(uid, self.fetcher)
+            for key, fn_name, label in specs:
+                t = threading.Thread(
+                    target=worker, args=(key, getattr(fetcher, fn_name), label, uid),
+                    daemon=True, name=f"fetch-{key}-{uid}-{seq}",
+                )
+                threads.append(t)
+                t.start()
         # 首次轮询也交回事件循环：子线程只入队，主线程异步取回；顺带保证
         # 首轮「正在加载数据...」不会在 _begin_fetch 内被同步清掉。
         self.root.after(20, lambda s=seq: self._poll_results(s))
@@ -205,9 +202,11 @@ class UIFetchMixin:
             return  # 本组已被抢占：停掉这条轮询链，避免两条链重复计数
         while True:
             try:
-                key, res, err, label, rseq = self._results.get_nowait()
+                item = self._results.get_nowait()
             except queue.Empty:
                 break
+            key, res, err, label, rseq = item[:5]
+            uid = item[5] if len(item) > 5 else self.uid
             if rseq != seq:
                 continue  # 旧组残留结果，丢弃
             r = self._round
@@ -218,15 +217,15 @@ class UIFetchMixin:
             else:
                 handler = getattr(self, f"_on_data_{key}", None)
                 if handler:
-                    handler(res)
+                    handler(res, uid)
             r["done"] += 1
-            if r["done"] >= 3:
+            if r["done"] >= r.get("total", 3):
                 self._finish_round()
                 return
         self.root.after(20, lambda s=seq: self._poll_results(s))
 
     # ---------- 各接口独立处理：读库 + 按变化重绘 ----------
-    def _on_data_ranking(self, payload):
+    def _on_data_ranking(self, payload, uid=None):
         """排行榜：取数线程已写库；这里只按 changed 决定是否重绘。
 
         payload 为写库标记（含 changed）时从库读取最新排名；测试/兜底路径
@@ -237,7 +236,7 @@ class UIFetchMixin:
         if isinstance(payload, dict) and payload.get("__db_written__"):
             if not payload.get("changed", True):
                 return  # 库内容未变，不重绘（无感知刷新）
-            raw = storage.load_snapshot(self.db_path, self.uid, "ranking")
+            raw = storage.load_snapshot(self.db_path, uid or self.uid, "ranking")
             if not raw:
                 return
             try:
@@ -249,9 +248,11 @@ class UIFetchMixin:
         if not isinstance(ranking, dict):
             return
         new_rank = ranking.get("rank", "-")
-        if new_rank != self._last_rank or not self._rendered_once:
-            self.profile["rank"] = new_rank
-            self._last_rank = new_rank
+        profile = self.profiles.setdefault(uid or self.uid, {})
+        if new_rank != profile.get("rank") or not self._rendered_once:
+            profile["rank"] = new_rank
+            if uid in (None, self.uid):
+                self._last_rank = new_rank
             self._render_cards()
             if self._round is not None:
                 self._round["changed"] = True
@@ -279,7 +280,7 @@ class UIFetchMixin:
             "seasonNextPoint": info.get("seasonNextLevelPoint") or 0,
         }
 
-    def _on_data_info(self, payload):
+    def _on_data_info(self, payload, uid=None):
         """会员/赛季资料：取数线程已写库；这里只按 changed 决定是否重绘。
 
         读库拿到的原始响应字段保持 camelCase 口径不变；测试/兜底路径直接
@@ -290,7 +291,7 @@ class UIFetchMixin:
         if isinstance(payload, dict) and payload.get("__db_written__"):
             if not payload.get("changed", True):
                 return  # 库内容未变，不重绘（无感知刷新）
-            raw = storage.load_snapshot(self.db_path, self.uid, "info")
+            raw = storage.load_snapshot(self.db_path, uid or self.uid, "info")
             if not raw:
                 return
             try:
@@ -302,16 +303,19 @@ class UIFetchMixin:
         if not isinstance(info, dict):
             return
         fields = self._info_fields(info)
-        if fields != self._last_info_fields or not self._rendered_once:
-            self.profile.update(fields)
-            self._last_info_fields = fields
+        profile = self.profiles.setdefault(uid or self.uid, {})
+        if fields != profile or not self._rendered_once:
+            profile.update(fields)
+            if uid in (None, self.uid):
+                self._last_info_fields = fields
             self._render_cards()
-            self._render_member_table()
-            self._on_self_toggle(keep_manual=True)
+            if uid in (None, self.uid):
+                self._render_member_table()
+                self._on_self_toggle(keep_manual=True)
             if self._round is not None:
                 self._round["changed"] = True
 
-    def _on_data_recent(self, recent):
+    def _on_data_recent(self, recent, uid=None):
         """近期战绩写库后只回新增条数；这里按是否有新插入决定是否刷新界面。
 
         库内对局无新增/更新则不刷新（无感知刷新），只有插入条数 > 0 才从库重读重绘。
@@ -323,24 +327,40 @@ class UIFetchMixin:
         self._refresh_from_db()
 
     def _refresh_from_db(self, force=False):
-        """界面唯一数据源：战绩明细 / 每日统计 / 每月统计一律读库。
+        """界面唯一数据源：所有人的战绩 / 统计都按 uid 从库读取后合并。
 
-        库内签名未变且已渲染过则跳过，保证自动刷新无感知（R010）。下拉框切范围
-        或全量同步结束时传 force=True 强制重算。
+        签名包含每个身份的场数与最新时间，任一人有新数据都会触发重绘。
         """
         if self._closed:
             return
         try:
-            sig = storage.stats_signature(self.db_path, self.uid)
+            sig = tuple(storage.stats_signature(self.db_path, p["uid"])
+                        for p in self.identities)
             if not force and sig == self._last_db_sig and self._rows_rendered:
                 return
             self._last_db_sig = sig
-            matches = storage.fetch_matches(self.db_path, self.uid)
-            rows, _, avg = self.fetcher.derive_rows_days({"matches": matches})
-            days = storage.daily_stats(
-                self.db_path, self.uid, self.task_points, days=None
-            )
-            months = storage.monthly_stats(self.db_path, self.uid, self.task_points)
+            rows, days, months, avgs = [], [], [], []
+            for person in self.identities:
+                uid = person["uid"]
+                who = person["name"]
+                matches = storage.fetch_matches(self.db_path, uid)
+                part_rows, _, avg = self.fetcher.derive_rows_days({"matches": matches})
+                for r in part_rows:
+                    r["uid"] = uid
+                    r["who"] = who
+                    r["sort_time"] = r.get("time", "")
+                rows.extend(part_rows)
+                for d in storage.daily_stats(self.db_path, uid, self.task_points, days=None):
+                    d["uid"], d["who"] = uid, who
+                    days.append(d)
+                for m in storage.monthly_stats(self.db_path, uid, self.task_points):
+                    m["uid"], m["who"] = uid, who
+                    months.append(m)
+                avgs.append(avg)
+            rows.sort(key=lambda r: r.get("sort_time", r["time"]), reverse=True)
+            days.sort(key=lambda d: d["date"], reverse=True)
+            months.sort(key=lambda m: m["date"], reverse=True)
+            avg = avgs[0] if avgs else 0  # 勇士预测仍按自己场均口径
         except Exception:
             return  # 读库失败保留上一轮内容，下一轮再试
         self._apply_recent_data(rows, days, avg, months)

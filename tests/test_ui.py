@@ -188,20 +188,22 @@ class TestGuiBehaviour(unittest.TestCase):
         self.assertEqual(self.app.sort_state, 1, "恢复后再点重新从升序开始")
 
     def test_switch_column_restarts_ascending(self):
-        self.app.rows = [make_row(gold=900), make_row(gold=10000), make_row(gold=2000)]
+        self.app.rows = [make_row(sec=900), make_row(sec=2000), make_row(sec=10000)]
         self.app._on_sort("bp")
         self.app._on_sort("bp")
         self.assertEqual(self.app.sort_state, 2)
-        self.app._on_sort("gold")
-        self.assertEqual(self.app.sort_col, "gold")
+        self.app._on_sort("duration")
+        self.assertEqual(self.app.sort_col, "duration")
         self.assertEqual(self.app.sort_state, 1)
         self.assertEqual(self.app.tree.heading("bp", "text"), "勇士积分")
-        self.assertIn("▲", self.app.tree.heading("gold", "text"))
+        self.assertIn("▲", self.app.tree.heading("duration", "text"))
 
     def test_numeric_sort_not_display_string(self):
-        self.app.rows = [make_row(gold=900), make_row(gold=10000), make_row(gold=2000)]
-        self.app._on_sort("gold")
-        self.assertEqual(self.gold_values(), ["900", "2,000", "10,000"])
+        """金币列已移除，改用时长的原始秒数排序，不按展示串字典序。"""
+        self.app.rows = [make_row(sec=900), make_row(sec=10000), make_row(sec=2000)]
+        self.app._on_sort("duration")
+        values = [self.app.tree.item(i, "values")[3] for i in self.app.tree.get_children()]
+        self.assertEqual(values, [A.fmt_duration(900), A.fmt_duration(2000), A.fmt_duration(10000)])
 
     def test_duration_and_difficulty_keys(self):
         self.assertEqual(A.SORT_KEYS["duration"](make_row(sec=90)), 90)
@@ -378,24 +380,24 @@ class TestGuiBehaviour(unittest.TestCase):
             {"date": "2026-11-09", "count": 2, "points": 600, "time": "1时30分", "eff": 411.21, "sec": 5400},
         ]
         self.app._render_days()
-        self.assertEqual([r[1] for r in self.stats_row_values(self.app.day_rows_frame)],
+        self.assertEqual([r[2] for r in self.stats_row_values(self.app.day_rows_frame)],
                          ["3", "1", "2"], "初始为 DESC 日期原始顺序")
 
         self.app._on_stats_sort("day", "场次")  # 第一下从大到小（降序）
-        self.assertEqual([r[1] for r in self.stats_row_values(self.app.day_rows_frame)],
+        self.assertEqual([r[2] for r in self.stats_row_values(self.app.day_rows_frame)],
                          ["3", "2", "1"], "降序：场次 3,2,1")
         self.assertEqual(str(self.app.day_head_labels["场次"].cget("text")), "场次 ▼", "降序列头带 ▼")
         self.assertEqual(str(self.app.day_sort_hint.cget("text")), "排序：场次 ▼", "提示条高亮当前排序")
 
         self.app._on_stats_sort("day", "场次")  # 再点：从小到大（升序）
-        self.assertEqual([r[1] for r in self.stats_row_values(self.app.day_rows_frame)],
+        self.assertEqual([r[2] for r in self.stats_row_values(self.app.day_rows_frame)],
                          ["1", "2", "3"], "升序：场次 1,2,3")
         self.assertEqual(str(self.app.day_head_labels["场次"].cget("text")), "场次 ▲", "升序列头带 ▲")
 
         self.app._on_stats_sort("day", "场次")  # 恢复原始
         self.assertIsNone(self.app.day_sort_col)
         self.assertEqual(self.app.day_sort_state, 0)
-        self.assertEqual([r[1] for r in self.stats_row_values(self.app.day_rows_frame)],
+        self.assertEqual([r[2] for r in self.stats_row_values(self.app.day_rows_frame)],
                          ["3", "1", "2"], "恢复原始 DESC 日期顺序")
         self.assertEqual(str(self.app.day_sort_hint.cget("text")), "点击可排序", "提示条复原")
 
@@ -407,10 +409,10 @@ class TestGuiBehaviour(unittest.TestCase):
             {"date": "2026-11-09", "count": 2, "points": 600, "time": "1时30分", "eff": 411.21, "sec": 5400},
         ]
         self.app._on_stats_sort("day", "总耗时")  # 第一下从大到小：7380>5400>3600
-        self.assertEqual([r[3] for r in self.stats_row_values(self.app.day_rows_frame)],
+        self.assertEqual([r[4] for r in self.stats_row_values(self.app.day_rows_frame)],
                          ["2时3分", "1时30分", "1时0分"], "降序按秒数：2时3分>1时30分>1时0分")
         self.app._on_stats_sort("day", "总耗时")  # 再点：从小到大
-        self.assertEqual([r[3] for r in self.stats_row_values(self.app.day_rows_frame)],
+        self.assertEqual([r[4] for r in self.stats_row_values(self.app.day_rows_frame)],
                          ["1时0分", "1时30分", "2时3分"], "升序")
 
     def test_monthly_stats_header_sort_by_points(self):
@@ -421,10 +423,10 @@ class TestGuiBehaviour(unittest.TestCase):
             {"date": "2026-10", "count": 80, "points": 9000, "time": "15时0分", "eff": 400.0, "sec": 54000},
         ]
         self.app._on_stats_sort("month", "积分")  # 第一下从大到小：18610>14982>9000
-        self.assertEqual([r[2] for r in self.stats_row_values(self.app.month_rows_frame)],
+        self.assertEqual([r[3] for r in self.stats_row_values(self.app.month_rows_frame)],
                          ["18,610", "14,982", "9,000"], "降序：积分 18610>14982>9000")
         self.app._on_stats_sort("month", "场次")  # 换列同样从大到小：130>100>80
-        self.assertEqual([r[1] for r in self.stats_row_values(self.app.month_rows_frame)],
+        self.assertEqual([r[2] for r in self.stats_row_values(self.app.month_rows_frame)],
                          ["130", "100", "80"], "换列默认降序")
         self.assertEqual(str(self.app.month_head_labels["场次"].cget("text")), "场次 ▼")
         self.assertEqual(str(self.app.month_head_labels["积分"].cget("text")), "积分", "旧排序列箭头清除")
@@ -441,7 +443,7 @@ class TestGuiBehaviour(unittest.TestCase):
         self.app._render_days()  # 模拟筛选变化触发的重渲染
         rows = self.stats_row_values(self.app.day_rows_frame)
         self.assertEqual([r[0] for r in rows], ["2026-11-04", "2026-11-09"], "11月内按场次降序")
-        self.assertEqual([r[1] for r in rows], ["3", "2"], "协同：筛选+排序")
+        self.assertEqual([r[2] for r in rows], ["3", "2"], "协同：筛选+排序")
 
     def test_stats_sort_first_click_is_descending(self):
         """每日/每月统计点第一下表头 → 从大到小（降序 ▼），与近期/最佳战绩相反。"""
@@ -451,11 +453,11 @@ class TestGuiBehaviour(unittest.TestCase):
             {"date": "2026-11-09", "count": 2, "points": 600, "time": "1时30分", "eff": 411.21, "sec": 5400},
         ]
         self.app._on_stats_sort("day", "积分")  # 第一下从大到小：900>600>300
-        self.assertEqual([r[2] for r in self.stats_row_values(self.app.day_rows_frame)],
+        self.assertEqual([r[3] for r in self.stats_row_values(self.app.day_rows_frame)],
                          ["900", "600", "300"], "降序：900>600>300")
         self.assertEqual(str(self.app.day_head_labels["积分"].cget("text")), "积分 ▼")
         self.app._on_stats_sort("day", "积分")  # 再点：从小到大
-        self.assertEqual([r[2] for r in self.stats_row_values(self.app.day_rows_frame)],
+        self.assertEqual([r[3] for r in self.stats_row_values(self.app.day_rows_frame)],
                          ["300", "600", "900"], "升序：300<600<900")
 
     def test_version_badge_not_rewritten_when_unchanged(self):
@@ -621,7 +623,8 @@ class TestGuiBehaviour(unittest.TestCase):
         old_season = self.app.profile["seasonLevel"]
         old_member = self.app.profile["memberLevel"]
         old_match = self.app.profile["matchCount"]
-        self.assertEqual(len(self.app.cards_frame.winfo_children()), 4, "成功时四张卡片齐全")
+        self.assertEqual(len(self.app._card_slots), len(self.app.identities),
+                         "成功时每人一行概览齐全")
 
         # 模拟「会员/赛季资料」接口失败：数据解析为空，并标记 failed
         bad = make_data([make_row("甲", 300)],
@@ -635,7 +638,8 @@ class TestGuiBehaviour(unittest.TestCase):
         self.assertEqual(self.app.profile["seasonLevel"], old_season)
         self.assertEqual(self.app.profile["memberLevel"], old_member)
         self.assertEqual(self.app.profile["matchCount"], old_match)
-        self.assertEqual(len(self.app.cards_frame.winfo_children()), 4, "失败接口不删卡片，旧内容保留")
+        self.assertEqual(len(self.app._card_slots), len(self.app.identities),
+                         "失败接口不删概览行，旧内容保留")
         # 未失败的排行榜接口正常刷新
         self.assertEqual(self.app.profile["rank"], 12)
 

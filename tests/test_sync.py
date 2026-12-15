@@ -154,7 +154,7 @@ class TestSyncFeature(unittest.TestCase):
                   and len(self.app.tree.get_children()) == 3)
         self.assertEqual(len(self.app.days), 2, "每日统计来自 DB（11-04 / 10-20）")
         self.assertEqual(len(self.app.months), 2, "每月统计来自 DB（11 / 10）")
-        self.assertEqual(self.app._last_db_sig, (3, "2026-11-04T14:00:00.000Z"))
+        self.assertEqual(self.app._last_db_sig, ((3, "2026-11-04T14:00:00.000Z"),))
 
     def test_daily_stats_shows_all_history(self):
         ms = [m(f"2026-11-{d:02d}T12:00:00.000Z") for d in range(1, 13)]

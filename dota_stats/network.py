@@ -189,10 +189,20 @@ class DataFetcher:
                       timeout=self.api_timeout)
 
     def fetch_info(self):
-        """会员 / 赛季资料：单一接口独立请求。"""
+        """会员 / 赛季资料：同时取属性加点（properties）供「最新加点」窗口。"""
         token = self._get_token()
-        return api_get(token, API_BASE + f"/api/player/{self.cfg['userId']}/info?include=member",
-                      timeout=self.api_timeout)
+        return api_get(
+            token,
+            API_BASE + f"/api/player/{self.cfg['userId']}/info?include=member,property",
+            timeout=self.api_timeout,
+        )
+
+    def for_identity(self, identity):
+        """派生某个已导入身份的取数器：各自持有 token 缓存，不共享凭证。"""
+        cfg = dict(self.cfg)
+        cfg["userId"] = identity["uid"]
+        cfg["refreshToken"] = identity.get("refresh_token", "")
+        return DataFetcher(cfg, self.heroes)
 
     def fetch_recent(self):
         """近期战绩：单一接口独立请求。"""

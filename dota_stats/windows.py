@@ -1,10 +1,15 @@
 """独立弹窗：更新日志、发现新版本、历史对局全量同步。"""
 
+import json
+import os
 import tkinter as tk
-from tkinter import ttk
+from tkinter import filedialog, ttk
 from datetime import datetime
 from .config import APP_VERSION
-from .theme import ACCENT, ACCENT_HOVER, BG, FAINT, FONT_UI, LINE, MUTED, PANEL, S2, S3, S4, S5, TEXT, _changelog_metrics, _render_changelog
+from .identity import KNOWN_NAMES
+from .properties import PROPERTY_MAX_LEVEL, PROPERTY_ROWS, display_level, level_map
+import storage
+from .theme import ACCENT, ACCENT_HOVER, BG, FAINT, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _changelog_metrics, _render_changelog
 from .updater import new_changelog_entries
 
 
@@ -286,6 +291,33 @@ class SyncWindow(tk.Toplevel):
         self.lbl_state = ttk.Label(body, text="点击按钮开始同步", style="Muted.TLabel")
         self.lbl_state.pack(anchor="w")
 
+        # 多人入口：三个伙伴各自导入 config.json + matches.db；若导入的 userId
+        # 就是本机自己，则这个按钮变成「无需同步」，页面上始终能看到自己是谁。
+        people = ttk.Frame(body, style="Dark.TFrame")
+        people.pack(fill="x", pady=(S3, 0))
+        ttk.Label(people, text="其他成员", style="Section.TLabel").pack(anchor="w")
+        me = next((p for p in app.identities if p["is_self"]), None)
+        self.lbl_self = ttk.Label(
+            people, text=f"自己：{me['name'] if me else '自己'} · 无需同步", style="SoftMuted.TLabel"
+        )
+        self.lbl_self.pack(anchor="w", pady=(S1, S2))
+        self.person_buttons = {}
+        for name in KNOWN_NAMES:
+            row = ttk.Frame(people, style="Dark.TFrame")
+            row.pack(fill="x", pady=S1)
+            ttk.Label(row, text=name, width=12, style="SoftMuted.TLabel").pack(side="left")
+            is_self = any(p["is_self"] and p["name"] == name for p in app.identities)
+            if is_self:
+                ttk.Label(row, text="无需同步", style="Chip.TLabel").pack(side="right")
+                self.person_buttons[name] = None
+            else:
+                btn = ttk.Button(
+                    row, text=f"{name} 同步", style="Ghost.TButton",
+                    command=lambda n=name: app._show_import_window(n),
+                )
+                btn.pack(side="right")
+                self.person_buttons[name] = btn
+
         self.action_bar = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S2, S5, S4))
         self.action_bar.pack(fill="x")
         self.btn_close = ttk.Button(
@@ -342,3 +374,181 @@ class SyncWindow(tk.Toplevel):
         if getattr(self.app, "_sync_window", None) is self:
             self.app._sync_window = None
         super().destroy()
+
+
+class ImportWindow(tk.Toplevel):
+    """导入某位伙伴的 config.json + matches.db，确认后才写库。"""
+
+    def __init__(self, master, app, name):
+        super().__init__(master)
+        self.app = app
+        self.name = name
+        self.title(f"{name} · 导入资料")
+        self.configure(bg=BG)
+        self.transient(master)
+        self.resizable(False, False)
+        person = next((p for p in app.identities if p["name"] == name), None)
+        self.cfg_path = tk.StringVar(value=(person or {}).get("config_path", ""))
+        self.db_path = tk.StringVar(value=(person or {}).get("db_path", ""))
+
+        head = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S4, S5, S2))
+        head.pack(fill="x")
+        tk.Frame(head, bg=ACCENT, width=3, height=20).pack(side="left", padx=(0, S2))
+        ttk.Label(head, text=f"{name} · 导入资料", style="Head.TLabel").pack(side="left")
+        ttk.Label(
+            head,
+            text="config.json 提供 userId / refreshToken，用于实时取数；matches.db 提供历史对局。"
+                 "两份文件都要导入，重复导入会自动排重。",
+            style="Muted.TLabel", wraplength=540,
+        ).pack(anchor="w", pady=(S2, 0))
+
+        body = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S3, S5, S2))
+        body.pack(fill="x")
+        self.status = {}
+        for i, (kind, var, filetypes) in enumerate((
+            ("config.json", self.cfg_path, [("JSON 配置", "*.json"), ("所有文件", "*.*")]),
+            ("matches.db", self.db_path, [("SQLite 战绩库", "*.db"), ("所有文件", "*.*")]),
+        )):
+            row = ttk.Frame(body, style="Dark.TFrame")
+            row.pack(fill="x", pady=S2)
+            ttk.Label(row, text=kind, width=14, style="SoftMuted.TLabel").pack(side="left")
+            entry = ttk.Entry(row, textvariable=var, width=46, state="readonly")
+            entry.pack(side="left", padx=(0, S2))
+            ttk.Button(
+                row, text="选择文件", style="Ghost.TButton",
+                command=lambda k=kind, ft=filetypes: self._browse(k, ft),
+            ).pack(side="left")
+            imported = bool(person and person.get("has_config" if kind == "config.json" else "has_db"))
+            lbl = ttk.Label(
+                body, text=self._status_text(kind, imported, var.get()),
+                style="SoftMuted.TLabel", wraplength=540,
+            )
+            lbl.pack(anchor="w")
+            self.status[kind] = lbl
+
+        bar = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S2, S5, S4))
+        bar.pack(fill="x")
+        self.lbl_result = ttk.Label(bar, text="", style="Muted.TLabel", wraplength=380)
+        self.lbl_result.pack(side="left")
+        ttk.Button(bar, text="关闭", style="Ghost.TButton", command=self.destroy).pack(side="right")
+        self.btn_confirm = tk.Button(
+            bar, text="确认导入", command=self._on_confirm,
+            bg=ACCENT, fg=BG, activebackground=ACCENT_HOVER, activeforeground=BG,
+            disabledforeground=MUTED, relief="flat", bd=0, padx=S4, pady=5,
+            font=(FONT_UI, 10, "bold"), cursor="hand2",
+        )
+        self.btn_confirm.pack(side="right", padx=(0, S2))
+        self.protocol("WM_DELETE_WINDOW", self.destroy)
+        self._center_on_master(master)
+
+    @staticmethod
+    def _status_text(kind, imported, path):
+        if imported and path:
+            return f"{kind}：已导入 · {os.path.basename(path)}"
+        if path:
+            return f"{kind}：已选择，待确认 · {os.path.basename(path)}"
+        return f"{kind}：未导入"
+
+    def _browse(self, kind, filetypes):
+        path = filedialog.askopenfilename(title=f"选择 {kind}", filetypes=filetypes)
+        if not path:
+            return
+        (self.cfg_path if kind == "config.json" else self.db_path).set(path)
+        self.status[kind].configure(text=self._status_text(kind, False, path))
+        self.lbl_result.configure(text="")
+
+    def _on_confirm(self):
+        ok, msg = self.app.import_person(self.name, self.cfg_path.get(), self.db_path.get())
+        self.lbl_result.configure(text=msg, style="SoftValue.TLabel" if ok else "Error.TLabel")
+        if ok:
+            person = next((p for p in self.app.identities if p["name"] == self.name), None)
+            for kind, flag in (("config.json", "has_config"), ("matches.db", "has_db")):
+                self.status[kind].configure(text=self._status_text(
+                    kind, bool(person and person.get(flag)),
+                    self.cfg_path.get() if kind == "config.json" else self.db_path.get(),
+                ))
+
+    def _center_on_master(self, master):
+        self.update_idletasks()
+        w, h = self.winfo_width(), self.winfo_height()
+        x = master.winfo_rootx() + max(0, (master.winfo_width() - w) // 2)
+        y = master.winfo_rooty() + max(0, (master.winfo_height() - h) // 3)
+        self.geometry(f"+{x}+{y}")
+
+
+class PropertyWindow(tk.Toplevel):
+    """三人最新加点并排对比：属性名固定，右侧每人一列，颜色标出满级。"""
+
+    def __init__(self, master, app):
+        super().__init__(master)
+        self.app = app
+        self.title("最新加点对比")
+        self.configure(bg=BG)
+        self.transient(master)
+        self.geometry("980x760")
+        self.minsize(760, 420)
+
+        head = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S4, S5, S2))
+        head.pack(fill="x")
+        tk.Frame(head, bg=ACCENT, width=3, height=20).pack(side="left", padx=(0, S2))
+        ttk.Label(head, text="最新加点对比", style="Head.TLabel").pack(side="left")
+        ttk.Button(head, text="刷新数据", style="Ghost.TButton",
+                   command=self._refresh).pack(side="right")
+        ttk.Label(
+            head, text="数据取自各成员 info 接口的 properties；满级 8 以绿色标出",
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(S2, 0))
+
+        body = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S2, S5, S2))
+        body.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(body, show="headings", height=27)
+        self.tree.pack(side="left", fill="both", expand=True)
+        sb = ttk.Scrollbar(body, orient="vertical", command=self.tree.yview,
+                           style="Dark.Vertical.TScrollbar")
+        sb.pack(side="right", fill="y")
+        self.tree.configure(yscrollcommand=sb.set)
+        self.tree.tag_configure("instant", background="#292413", foreground="#f0d888")
+        self.tree.tag_configure("scaling", background="#2a1d1d", foreground="#f0b4ad")
+        self.tree.tag_configure("skill", background="#1b2933", foreground="#a9cce6")
+        self.tree.tag_configure("full", foreground=SUCCESS)
+        self.tree.tag_configure("missing", foreground=FAINT)
+
+        bar = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S2, S5, S4))
+        bar.pack(fill="x")
+        ttk.Button(bar, text="关闭", style="Ghost.TButton", command=self.destroy).pack(side="right")
+        self._reload()
+
+    def _reload(self):
+        people = list(self.app.identities)[:3]
+        cols = ["属性"] + [f"{p['name']}{'（自己）' if p['is_self'] else ''}" for p in people]
+        self.tree["columns"] = cols
+        self.tree.heading("属性", text="属性名称", anchor="w")
+        self.tree.column("属性", width=210, anchor="w")
+        levels = []
+        for p in people:
+            raw = storage.load_snapshot(self.app.db_path, p["uid"], "info")
+            try:
+                info = json.loads(raw) if raw else {}
+            except (TypeError, ValueError):
+                info = {}
+            levels.append(level_map(info))
+        for col, p in zip(cols[1:], people):
+            self.tree.heading(col, text=col)
+            self.tree.column(col, width=220, anchor="center")
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+        for key, label, group, _value, _unit, one_shot in PROPERTY_ROWS:
+            values = [label]
+            for lm in levels:
+                values.append(display_level(key, lm.get(key, 0), one_shot))
+            full = any(
+                lm.get(key, 0) >= PROPERTY_MAX_LEVEL and not one_shot for lm in levels
+            )
+            tags = [group]
+            if full:
+                tags.append("full")
+            self.tree.insert("", "end", values=values, tags=tuple(tags))
+
+    def _refresh(self):
+        self.app.refresh()
+        self.after(1200, self._reload)

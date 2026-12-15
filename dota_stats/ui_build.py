@@ -2,6 +2,7 @@
 
 import tkinter as tk
 from tkinter import ttk
+from .identity import ALL_PEOPLE
 from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, TEXT, _divider
 
 
@@ -148,6 +149,12 @@ class UIBuildMixin:
             top, text="同步", style="Ghost.TButton", command=self._show_sync_window
         )
         self.btn_sync.pack(side="right", padx=(0, S2))
+        # 三人最新加点：非模态窗口，读取各成员 info 快照并排展示
+        self.btn_properties = ttk.Button(
+            top, text="加点对比", style="Ghost.TButton",
+            command=self._show_property_window,
+        )
+        self.btn_properties.pack(side="right", padx=(0, S2))
         # 手动刷新按钮 + 自动刷新开关：按钮在上，小字勾选行在按钮左下方（左对齐），
         # 默认不勾（autoRefresh=0）；勾上才由 RefreshController 每 5 秒续跑一轮。
         # 按钮固定 width，避免「刷新」↔「◐ 刷新中」切换时顶栏宽度跳动（R026）。
@@ -177,38 +184,23 @@ class UIBuildMixin:
         self.auto_chk.pack(side="left")
         _divider(self.root)  # 应用头与内容之间的通栏细线
 
-        # 概览指标：一整块面板 + 卡片间 1px 竖线，避免四个悬浮方块
+        # 概览指标：多人横排矩阵（一人一行），排名 / 勇士 / 会员 / 总场次 / 胜率
+        # 六个值同屏可见。骨架在启动时按身份数建好，数据到位只改文字不重建。
         self.cards_frame = tk.Frame(
             self.root, bg=PANEL, highlightbackground=LINE, highlightthickness=1
         )
         self.cards_frame.pack(fill="x", padx=S5, pady=(S3, S3))
-        for i in range(4):
-            self.cards_frame.columnconfigure(i, weight=1, uniform="card")
-
-        # 启动时即固定 4 张概览卡骨架并预留副文本行高度：避免数据加载后卡片从
-        # 1 张变 4 张、高度撑开导致整页跳动（R040）。数据到了只更新文字，不重建。
-        self._card_slots = []
-        for i, clabel in enumerate(["排行榜排名", "赛季等级", "会员等级", "总场次"]):
-            f = tk.Frame(self.cards_frame, bg=PANEL)
-            f.grid(row=0, column=i, sticky="nsew", padx=(S4, S4), pady=(S2, S2))
-            tk.Frame(f, bg=ACCENT if i == 0 else LINE, height=2, width=28).pack(
-                anchor="w", pady=(0, S1)
-            )
-            ttk.Label(f, text=clabel, style="CardLabel.TLabel").pack(anchor="w")
-            value = ttk.Label(f, text="—", style="CardValue.TLabel")
-            value.pack(anchor="w", pady=(S1, 0))
-            sub_frame = tk.Frame(f, bg=PANEL)
-            sub_frame.pack(anchor="w", pady=(S1, 0))
-            sub_l = ttk.Label(sub_frame, text="", style="CardSub.TLabel")
-            sub_l.pack(side="left")
-            sub_r = ttk.Label(sub_frame, text="", style="CardSubNum.TLabel")
-            sub_r.pack(side="left")
-            if i < 3:
-                # 竖分隔线放在卡片内部，避免增加 cards_frame 的直接子控件数量
-                tk.Frame(f, bg=LINE, width=1).place(relx=1.0, x=8, rely=0, relheight=1.0)
-            self._card_slots.append({"value": value, "sub_l": sub_l, "sub_r": sub_r})
-        # 用空数据先填一次骨架，保证加载前显示「— 名 / — 级」而非光秃秃的「—」
-        self._render_cards()
+        self.cards_widths = (120, 110, 205, 205, 120, 120)
+        self.cards_headers = ("成员", "排名", "勇士等级", "会员等级", "总场次", "胜率")
+        for i, w in enumerate(self.cards_widths):
+            self.cards_frame.columnconfigure(i, minsize=w, weight=1 if i in (2, 3) else 0)
+        head = tk.Frame(self.cards_frame, bg=PANEL_SOFT)
+        head.grid(row=0, column=0, columnspan=6, sticky="ew")
+        for i, text in enumerate(self.cards_headers):
+            tk.Label(head, text=text, bg=PANEL_SOFT, fg=MUTED,
+                     font=(FONT_UI, 9, "bold"), anchor="w").grid(
+                row=0, column=i, sticky="ew", padx=(S3, S2), pady=(S1, S1))
+        self._build_overview_rows()
 
         # 状态栏先占底部，再让主体填满剩余空间，避免内容过高把状态栏挤出窗口
         status_bar = ttk.Frame(self.root, style="Dark.TFrame")
@@ -221,14 +213,14 @@ class UIBuildMixin:
         # 主体：左（每日统计 / 会员表 / 勇士表）/ 右战绩
         body = ttk.Frame(self.root, style="Dark.TFrame")
         body.pack(fill="both", expand=True, padx=S5, pady=(0, S3))
-        body.columnconfigure(0, minsize=480)
+        body.columnconfigure(0, minsize=540)
         body.columnconfigure(1, weight=1)
         body.rowconfigure(0, weight=1)
 
         # 左列整体可滚动，新增面板不会把窗口撑爆
         left_outer = ttk.Frame(body, style="Dark.TFrame")
         left_outer.grid(row=0, column=0, sticky="nsew")
-        self.left_canvas = tk.Canvas(left_outer, bg=BG, highlightthickness=0, width=464)
+        self.left_canvas = tk.Canvas(left_outer, bg=BG, highlightthickness=0, width=524)
         left_sb = ttk.Scrollbar(
             left_outer, orient="vertical", command=self.left_canvas.yview, style="Dark.Vertical.TScrollbar"
         )
@@ -244,8 +236,8 @@ class UIBuildMixin:
         # ---------- 统计区：每日 / 每月两个 tab，固定预留 10 行高度 + 内部滚动 ----------
         DAY_VISIBLE_ROWS = 10
         DAY_ROW_H = 34
-        self.day_cols_def = (("日期", 116), ("场次", 66), ("积分", 92), ("总耗时", 88), ("效率", 86))
-        self.month_cols_def = (("月份", 116), ("场次", 66), ("积分", 92), ("总耗时", 88), ("效率", 86))
+        self.day_cols_def = (("日期", 104), ("是谁的", 92), ("场次", 52), ("积分", 76), ("总耗时", 76), ("效率", 74))
+        self.month_cols_def = (("月份", 104), ("是谁的", 92), ("场次", 52), ("积分", 76), ("总耗时", 76), ("效率", 74))
         # 会员等级预测表：竖向排列（一列一项），表头固定三列
         self.mem_cols_def = (("等级", 80), ("达成日期", 150), ("所需天数", 120))
         self.stats_nb = ttk.Notebook(left)
@@ -258,14 +250,14 @@ class UIBuildMixin:
         day_head = ttk.Frame(day_tab, style="Dark.TFrame")
         day_head.pack(fill="x", pady=(0, S2))
         ttk.Label(day_head, text="按游戏日汇总 · 全部历史", style="Faint.TLabel").pack(side="left")
-        # 每日统计表头排序提示：未排序=中性灰提示；排序中=强调色高亮，随点击切换（与近期战绩同款）
+        # 提示条保留对象但不显示：用户要求去掉「点击可排序」字样，排序功能仍在表头
         self.day_sort_hint = ttk.Label(day_head, text="点击可排序", style="Chip.TLabel")
-        self.day_sort_hint.pack(side="left", padx=(S2, 0))
+        # 谁的筛选（默认自己）
+        self._build_who_filter(day_head, "stats_day")
         # 每日统计表头筛选：按日期前缀过滤（默认「全部」即展示全部历史）
-        ttk.Label(day_head, text="筛选", style="Muted.TLabel").pack(side="right", padx=(S2, S2))
         self.day_filter_combo = ttk.Combobox(
-            day_head, textvariable=self.day_filter_var, state="normal", width=14,
-            values=("全部",),
+            day_head, textvariable=self.day_filter_var, state="normal", width=10,
+            values=(ALL_PEOPLE,),
         )
         self.day_filter_combo.pack(side="right")
         self.day_filter_combo.bind("<<ComboboxSelected>>", lambda e: self._on_stats_filter_changed("day"))
@@ -274,14 +266,13 @@ class UIBuildMixin:
         month_head = ttk.Frame(month_tab, style="Dark.TFrame")
         month_head.pack(fill="x", pady=(0, S2))
         ttk.Label(month_head, text="按自然月汇总 · 全部历史", style="Faint.TLabel").pack(side="left")
-        # 每月统计表头排序提示（同每日）
+        # 提示条保留对象但不显示：排序仍可点表头
         self.month_sort_hint = ttk.Label(month_head, text="点击可排序", style="Chip.TLabel")
-        self.month_sort_hint.pack(side="left", padx=(S2, 0))
+        self._build_who_filter(month_head, "stats_month")
         # 每月统计表头筛选：按月份/年前缀过滤（默认「全部」即展示全部历史）
-        ttk.Label(month_head, text="筛选", style="Muted.TLabel").pack(side="right", padx=(S2, S2))
         self.month_filter_combo = ttk.Combobox(
-            month_head, textvariable=self.month_filter_var, state="normal", width=14,
-            values=("全部",),
+            month_head, textvariable=self.month_filter_var, state="normal", width=10,
+            values=(ALL_PEOPLE,),
         )
         self.month_filter_combo.pack(side="right")
         self.month_filter_combo.bind("<<ComboboxSelected>>", lambda e: self._on_stats_filter_changed("month"))
@@ -464,20 +455,15 @@ class UIBuildMixin:
         right.rowconfigure(0, weight=1)
         right.columnconfigure(0, weight=1)
 
-        cols = ("time", "difficulty", "hero", "duration", "bp", "level", "kda", "lh", "gold", "hdmg", "tdmg", "tower")
+        cols = ("time", "difficulty", "hero", "duration", "bp", "kda", "who")
         headers = (
-            ("time", "时间", 148),
-            ("difficulty", "难度", 40),
-            ("hero", "英雄", 100),
+            ("time", "时间", 136),
+            ("difficulty", "难度", 42),
+            ("hero", "英雄", 96),
             ("duration", "时长", 52),
             ("bp", "勇士积分", 68),
-            ("level", "等级", 34),
-            ("kda", "K/D/A", 70),
-            ("lh", "补刀", 50),
-            ("gold", "金币", 76),
-            ("hdmg", "英雄伤害", 80),
-            ("tdmg", "承受伤害", 80),
-            ("tower", "塔杀", 40),
+            ("kda", "杀/死/助", 86),
+            ("who", "是谁的", 96),
         )
 
         self.rec_nb = ttk.Notebook(right, style="TNotebook")
@@ -492,11 +478,10 @@ class UIBuildMixin:
         rec_bar = ttk.Frame(rec_tab, style="Dark.TFrame")
         rec_bar.grid(row=0, column=0, sticky="ew", pady=(0, S2))
         ttk.Label(rec_bar, text="近期战绩", style="Subhead.TLabel").pack(side="left")
+        # 提示条保留对象但不显示：表头文案区只留「点击可排序」时太乱
         self.lbl_sort_hint = ttk.Label(rec_bar, text="点击可排序", style="Chip.TLabel")
-        self.lbl_sort_hint.pack(side="left", padx=(S2, 0))
         # 当前「已选中并生效」的英雄：仅打字时它不变，选中后才高亮
         self.lbl_hero_hint = ttk.Label(rec_bar, text="全部英雄", style="Chip.TLabel")
-        self.lbl_hero_hint.pack(side="left", padx=(S2, 0))
         # 英雄筛选两阶段：输入只收窄下拉候选，从下拉选中后才筛表（觉醒/非觉醒同一英雄）
         self.hero_filter_var = tk.StringVar(value="全部英雄")
         ttk.Label(rec_bar, text="英雄", style="Muted.TLabel").pack(side="right", padx=(S2, S2))
@@ -512,6 +497,9 @@ class UIBuildMixin:
         # 回车延迟确认（避开输入法上屏）；失焦时只清无意义的半截搜索词
         self.hero_filter.bind("<Return>", self._on_recent_hero_return)
         self.hero_filter.bind("<FocusOut>", self._on_recent_hero_blur)
+        self._build_who_filter(rec_bar, "recent")
+        ttk.Button(rec_bar, text="重置查询", style="Ghost.TButton",
+                   command=self._reset_query).pack(side="right", padx=(0, S2))
 
         tree_wrap = tk.Frame(rec_tab, bg=LINE, padx=1, pady=1)
         tree_wrap.grid(row=1, column=0, sticky="nsew")
@@ -536,6 +524,7 @@ class UIBuildMixin:
         )
         hsb.grid(row=1, column=0, sticky="ew")
         self.tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
+        self.tree.bind("<Button-3>", lambda e, k="recent": self._show_tree_menu(e, k))
 
         # ---------- 最佳战绩 tab ----------
         best_tab = ttk.Frame(self.rec_nb, style="Dark.TFrame")
@@ -546,10 +535,9 @@ class UIBuildMixin:
         best_bar = ttk.Frame(best_tab, style="Dark.TFrame")
         best_bar.grid(row=0, column=0, sticky="ew", pady=(0, S2))
         ttk.Label(best_bar, text="最佳战绩", style="Subhead.TLabel").pack(side="left")
+        # 提示条保留对象但不显示（同近期战绩）
         self.lbl_best_sort_hint = ttk.Label(best_bar, text="点击可排序", style="Chip.TLabel")
-        self.lbl_best_sort_hint.pack(side="left", padx=(S2, 0))
         self.lbl_best_hero_hint = ttk.Label(best_bar, text="全部英雄", style="Chip.TLabel")
-        self.lbl_best_hero_hint.pack(side="left", padx=(S2, 0))
         # 难度筛选：默认 N8（n6/n7/n8 每个难度各取该英雄用时最短一条）
         ttk.Label(best_bar, text="难度", style="Muted.TLabel").pack(side="right", padx=(S2, S2))
         self.best_diff_var = tk.StringVar(value="N8")
@@ -572,6 +560,9 @@ class UIBuildMixin:
         self.best_hero_filter.bind("<KeyRelease>", self._on_best_hero_typing)
         self.best_hero_filter.bind("<Return>", self._on_best_hero_return)
         self.best_hero_filter.bind("<FocusOut>", self._on_best_hero_blur)
+        self._build_who_filter(best_bar, "best")
+        ttk.Button(best_bar, text="重置查询", style="Ghost.TButton",
+                   command=self._reset_query).pack(side="right", padx=(0, S2))
 
         best_wrap = tk.Frame(best_tab, bg=LINE, padx=1, pady=1)
         best_wrap.grid(row=1, column=0, sticky="nsew")
@@ -595,6 +586,43 @@ class UIBuildMixin:
         )
         bhsb.grid(row=1, column=0, sticky="ew")
         self.best_tree.configure(yscrollcommand=bvsb.set, xscrollcommand=bhsb.set)
+        self.best_tree.bind("<Button-3>", lambda e, k="best": self._show_tree_menu(e, k))
+
+    def _build_overview_rows(self):
+        """按当前身份数重建概览矩阵骨架（导入新成员后调用）。"""
+        for cells in getattr(self, "_card_slots", []):
+            cells[0][0].master.master.destroy()
+        self._card_slots = []
+        for row, person in enumerate(self.identities, start=1):
+            f = tk.Frame(self.cards_frame, bg=PANEL)
+            f.grid(row=row, column=0, columnspan=6, sticky="ew")
+            tk.Frame(f, bg=LINE, height=1).grid(
+                row=1, column=0, columnspan=6, sticky="ew")
+            cells = []
+            for i in range(6):
+                cell = tk.Frame(f, bg=PANEL)
+                cell.grid(row=0, column=i, sticky="ew", padx=(S3, S2), pady=(S2, S2))
+                tk.Frame(cell, bg=ACCENT if i == 0 and person["is_self"] else LINE,
+                         height=2, width=28).pack(anchor="w", pady=(0, S1))
+                lbl = ttk.Label(cell, text="—", style="SoftResult.TLabel")
+                lbl.pack(anchor="w")
+                sub = ttk.Label(cell, text=" ", style="CardSub.TLabel")
+                sub.pack(anchor="w", pady=(S1, 0))
+                cells.append((lbl, sub))
+            self._card_slots.append(cells)
+        self._render_cards(force=True)
+
+    def _build_who_filter(self, parent, key):
+        """「谁」筛选控件：默认自己，可切某人或全部；不写「筛选」二字。"""
+        var = tk.StringVar(value=self.who_selected.get(key, self.self_name))
+        self._who_vars[key] = var
+        combo = ttk.Combobox(
+            parent, textvariable=var, state="readonly", width=10,
+            values=(ALL_PEOPLE,) + tuple(p["name"] for p in self.identities),
+        )
+        combo.pack(side="right", padx=(S2, 0))
+        self._who_combos[key] = combo
+        combo.bind("<<ComboboxSelected>>", lambda e, k=key: self._on_who_changed(k))
 
     def _make_selectable(self, label):
         """让 Label 可被鼠标选中并复制 (Ctrl+C)"""

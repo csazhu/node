@@ -5,7 +5,8 @@ import tkinter as tk
 from tkinter import ttk
 from datetime import datetime, timedelta
 from .domain import MEMBER_BASE, MEMBER_STEP, SORT_KEYS, WARRIOR_BASE, WARRIOR_STEP, fmt_duration, level_cum, level_from_exp
-from .theme import ACCENT, BG, BTN_HOVER, DANGER, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S2, TEXT
+from .identity import ALL_PEOPLE
+from .theme import ACCENT, ACCENT_SOFT, BG, BTN_HOVER, DANGER, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S2, TEXT
 
 
 class UIRenderMixin:
@@ -215,7 +216,8 @@ class UIRenderMixin:
             c.destroy()
         for idx, d in enumerate(rows):
             eff = f"{d['eff']:.2f}" if d["eff"] >= 0 else "-"
-            cells = (d["date"], d["count"], f"{d['points']:,}", d["time"], eff)
+            cells = (d["date"], d.get("who", self.self_name), d["count"],
+                     f"{d['points']:,}", d["time"], eff)
             bg = PANEL if idx % 2 == 0 else PANEL_SOFT
             row = tk.Frame(frame, bg=bg)
             row.pack(fill="x")
@@ -259,7 +261,7 @@ class UIRenderMixin:
     # 表头列名 → 行字典排序键；日期/月份已是 YYYY-MM-DD / YYYY-MM 文本，字典序即时间序；
     # 总耗时用数值 sec（秒），避免按 "2时3分" 这样的展示串字典序排序出错
     _STATS_SORT_KEYS = {
-        "日期": "date", "月份": "date",
+        "日期": "date", "月份": "date", "是谁的": "who",
         "场次": "count", "积分": "points", "总耗时": "sec", "效率": "eff",
     }
 
@@ -272,7 +274,7 @@ class UIRenderMixin:
         key = self._STATS_SORT_KEYS.get(col)
         if key is None:
             return rows
-        return sorted(rows, key=lambda d: d[key], reverse=(state == 2))
+        return sorted(rows, key=lambda d: d.get(key, ""), reverse=(state == 2))
 
     def _on_stats_sort(self, kind, col):
         """每日/每月统计表头三态循环：第一下从大到小（降序 ▼）→ 从小到大（升序 ▲）→ 恢复原始顺序；换列同样从降序开始。"""
@@ -318,17 +320,53 @@ class UIRenderMixin:
             else:
                 hint.configure(text="点击可排序", style="Chip.TLabel")
 
+    # ---------- 「谁」筛选（统计 / 战绩共用） ----------
+    def _who_filtered(self, rows, key):
+        who = self.who_selected.get(key, self.self_name)
+        if who in ("", ALL_PEOPLE):
+            return list(rows)
+        return [r for r in rows if r.get("who", self.self_name) == who]
+
+    def _on_who_changed(self, key):
+        if getattr(self, "_closed", False):
+            return
+        var = self._who_vars.get(key)
+        self.who_selected[key] = var.get() if var is not None else self.self_name
+        if key == "stats_day":
+            self._render_days()
+        elif key == "stats_month":
+            self._render_months()
+        elif key == "recent":
+            self.apply_filter()
+        else:
+            self._render_best()
+
+    def _update_who_options(self):
+        """导入新成员后刷新四个「谁」下拉，失效的选择回落到自己。"""
+        values = (ALL_PEOPLE,) + tuple(p["name"] for p in self.identities)
+        for key, var in self._who_vars.items():
+            who = self.who_selected.get(key, self.self_name)
+            if who not in values:
+                who = self.self_name if self.self_name in values else ALL_PEOPLE
+            self.who_selected[key] = who
+            var.set(who)
+            combo = getattr(self, "_who_combos", {}).get(key)
+            if combo is not None:
+                combo["values"] = values
+
     def _filtered_days(self):
-        f = getattr(self, "_day_filter", "全部")
-        if not f or f == "全部":
-            return self.days
-        return [d for d in self.days if d["date"].startswith(f)]
+        f = getattr(self, "_day_filter", ALL_PEOPLE)
+        rows = self.days if not f or f == ALL_PEOPLE else [
+            d for d in self.days if d["date"].startswith(f)
+        ]
+        return self._who_filtered(rows, "stats_day")
 
     def _filtered_months(self):
-        f = getattr(self, "_month_filter", "全部")
-        if not f or f == "全部":
-            return self.months
-        return [m for m in self.months if m["date"].startswith(f)]
+        f = getattr(self, "_month_filter", ALL_PEOPLE)
+        rows = self.months if not f or f == ALL_PEOPLE else [
+            m for m in self.months if m["date"].startswith(f)
+        ]
+        return self._who_filtered(rows, "stats_month")
 
     def _update_stats_filter_candidates(self, kind, prefixes):
         """刷新筛选下拉候选：每日取年月、每月取年，去重排序后回填（不动当前输入）。"""
@@ -386,69 +424,58 @@ class UIRenderMixin:
             combo["values"] = ["全部"] + [c for c in all_cands if c.startswith(text)]
 
     # ---------- 区块渲染：概览卡片（排行榜/赛季/会员/总场次） ----------
-    def _render_cards(self):
-        p = self.profile
-        sig = (
-            p.get("rank"), p.get("seasonLevel"), p.get("seasonNeed"),
-            p.get("memberLevel"), p.get("memberNeed"),
-            p.get("matchCount"), p.get("winCount"),
+    def _render_cards(self, force=False):
+        """多人概览矩阵：每人一行，六个关键值同屏可见，数据未变不重绘。"""
+        sig = tuple(
+            (uid, p.get("rank"), p.get("seasonLevel"), p.get("seasonNeed"),
+             p.get("memberLevel"), p.get("memberNeed"),
+             p.get("matchCount"), p.get("winCount"))
+            for uid, p in self.profiles.items()
         )
-        if sig == self._card_signature:
-            return  # 数据未变不重绘卡片，避免每轮闪烁
+        if not force and sig == self._card_signature:
+            return
         self._card_signature = sig
-        # 4 张卡骨架在 _build_ui 已固定建好，这里只原地更新文字，
-        # 副文本行高度始终预留，加载前后高度不变（R040）。
-        # 空副文本用空格占位（ttk.Label 空 text 会塌缩到 1px，空格保留整行高度）。
         EMPTY = " "
-        s = self._card_slots
-
-        # 0 排行榜排名
-        s[0]["value"].config(text=f"{p.get('rank', '-')} 名")
-        s[0]["sub_l"].config(text=EMPTY)
-        s[0]["sub_r"].config(text=EMPTY)
-
-        # 1 赛季等级
-        if p.get("seasonLevel") is not None:
-            s[1]["value"].config(text=f"{p['seasonLevel']} 级")
-            need = p.get("seasonNeed")
-            if need is not None:
-                s[1]["sub_l"].config(text=f"距 {p['seasonLevel'] + 1} 级还差 ")
-                s[1]["sub_r"].config(text=f"{need:,}")
+        for i, person in enumerate(self.identities):
+            if i >= len(self._card_slots):
+                break
+            p = self.profiles.get(person["uid"], {})
+            cells = self._card_slots[i]
+            # 0 成员
+            cells[0][0].config(text=person["name"] + ("（自己）" if person["is_self"] else ""))
+            cells[0][1].config(text=EMPTY)
+            # 1 排名
+            cells[1][0].config(text=f"{p.get('rank', '-')} 名")
+            cells[1][1].config(text=EMPTY)
+            # 2 勇士等级 + 距下一级
+            if p.get("seasonLevel") is not None:
+                cells[2][0].config(text=f"{p['seasonLevel']} 级")
+                need = p.get("seasonNeed")
+                cells[2][1].config(
+                    text=f"距 {p['seasonLevel'] + 1} 级还差 {need:,}" if need is not None else EMPTY
+                )
             else:
-                s[1]["sub_l"].config(text=EMPTY)
-                s[1]["sub_r"].config(text=EMPTY)
-        else:
-            s[1]["value"].config(text="— 级")
-            s[1]["sub_l"].config(text=EMPTY)
-            s[1]["sub_r"].config(text=EMPTY)
-
-        # 2 会员等级
-        if p.get("memberLevel") is not None:
-            s[2]["value"].config(text=f"{p['memberLevel']} 级")
-            need = p.get("memberNeed")
-            if need is not None:
-                s[2]["sub_l"].config(text=f"距 {p['memberLevel'] + 1} 级还差 ")
-                s[2]["sub_r"].config(text=f"{need:,}")
+                cells[2][0].config(text="— 级")
+                cells[2][1].config(text=EMPTY)
+            # 3 会员等级 + 距下一级
+            if p.get("memberLevel") is not None:
+                cells[3][0].config(text=f"{p['memberLevel']} 级")
+                need = p.get("memberNeed")
+                cells[3][1].config(
+                    text=f"距 {p['memberLevel'] + 1} 级还差 {need:,}" if need is not None else EMPTY
+                )
             else:
-                s[2]["sub_l"].config(text=EMPTY)
-                s[2]["sub_r"].config(text=EMPTY)
-        else:
-            s[2]["value"].config(text="— 级")
-            s[2]["sub_l"].config(text=EMPTY)
-            s[2]["sub_r"].config(text=EMPTY)
-
-        # 3 总场次
-        if p.get("matchCount"):
-            s[3]["value"].config(text=f"{p['matchCount']:,}")
-            if p.get("winCount") is not None:
-                s[3]["sub_l"].config(text=f"胜率 {p['winCount'] / p['matchCount'] * 100:.1f}%")
+                cells[3][0].config(text="— 级")
+                cells[3][1].config(text=EMPTY)
+            # 4 总场次 / 5 胜率
+            count = p.get("matchCount")
+            cells[4][0].config(text=f"{count:,}" if count else "—")
+            cells[4][1].config(text=EMPTY)
+            if count and p.get("winCount") is not None:
+                cells[5][0].config(text=f"{p['winCount'] / count * 100:.1f}%")
             else:
-                s[3]["sub_l"].config(text=EMPTY)
-            s[3]["sub_r"].config(text=EMPTY)
-        else:
-            s[3]["value"].config(text="—")
-            s[3]["sub_l"].config(text=EMPTY)
-            s[3]["sub_r"].config(text=EMPTY)
+                cells[5][0].config(text="—")
+            cells[5][1].config(text=EMPTY)
 
     def render(self, data):
         """整页渲染入口（测试 / 兜底 / 手动全量刷新用）。
@@ -513,29 +540,82 @@ class UIRenderMixin:
     # ================= 通用表格填充（近期 / 最佳 共用） =================
     @staticmethod
     def _row_display_values(r):
-        """把一行战绩展开为 12 列展示值；觉醒 / 掉线以后缀标注（英雄名本身不含觉醒）。"""
+        """展示 7 列：时间 / 难度 / 英雄 / 时长 / 勇士积分 / 杀死助 / 是谁的。"""
         hero = r["hero"] + ("  [觉醒]" if r["awaken"] else "") + ("  [掉线]" if r["disconnected"] else "")
         return (
             r["time"], r["difficulty"], hero, r["durationText"],
-            f"+{r['battlePoints']}", r["level"],
+            f"+{r['battlePoints']}",
             f"{r['kills']}/{r['deaths']}/{r['assists']}",
-            f"{r['lastHits']:,}", f"{r['gold']:,}",
-            f"{r['heroDamage']:,}", f"{r['damageTaken']:,}", r["towerKills"],
+            r.get("who", ""),
         )
 
     def _fill_tree(self, tree, rows, sort_col, sort_state):
-        """清空并按排序键（若有）重排后填充；重建后恢复滚动位置，刷新 / 排序不弹回顶部。"""
-        if sort_col and sort_state:
+        """清空并按排序键（若有）重排后填充；保存 iid→row 供右键筛选。"""
+        if sort_col and sort_state and sort_col in SORT_KEYS:
             rows = sorted(rows, key=SORT_KEYS[sort_col], reverse=sort_state == 2)
+        key = "best" if tree is getattr(self, "best_tree", None) else "recent"
         view = tree.yview()
         tree.delete(*tree.get_children())
+        self._tree_rows[key] = {}
         for i, r in enumerate(rows):
-            tree.insert(
+            iid = tree.insert(
                 "", "end", values=self._row_display_values(r),
                 tags=("even" if i % 2 else "odd",),
             )
+            self._tree_rows[key][iid] = r
         if view and view != (0.0, 1.0) and tree.get_children():
             tree.yview_moveto(view[0])
+
+    # ---------- 右键「筛选此英雄」与重置 ----------
+    def _show_tree_menu(self, event, key):
+        tree = self.best_tree if key == "best" else self.tree
+        iid = tree.identify_row(event.y)
+        row = self._tree_rows.get(key, {}).get(iid)
+        if row is None:
+            return
+        menu = tk.Menu(self.root, tearoff=0, bg=PANEL, fg=TEXT,
+                       activebackground=ACCENT_SOFT, activeforeground=ACCENT,
+                       bd=0, font=(FONT_UI, 10))
+        menu.add_command(label=f"筛选此英雄：{row['hero']}",
+                         command=lambda h=row["hero"], k=key: self._filter_hero_from_menu(k, h))
+        menu.add_command(label="重置查询", command=self._reset_query)
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def _filter_hero_from_menu(self, key, hero):
+        var, combo, hint, rerender = (
+            (self.best_hero_filter_var, self.best_hero_filter, self.lbl_best_hero_hint, self._render_best)
+            if key == "best" else
+            (self.hero_filter_var, self.hero_filter, self.lbl_hero_hint, self.apply_filter)
+        )
+        self.hero_selected[key] = hero
+        self._hero_set_text(combo, var, hero)
+        combo["values"] = [self.ALL_HEROES] + list(self.heroes_list)
+        self._update_hero_hint(key, hint)
+        rerender()
+
+    def _reset_query(self):
+        """一键清空英雄 / 成员 / 日期筛选，恢复默认「自己 + 全部英雄」。"""
+        for key, var, combo, hint, _ in self._hero_pairs():
+            self.hero_selected[key] = self.ALL_HEROES
+            self._hero_set_text(combo, var, self.ALL_HEROES)
+            combo["values"] = [self.ALL_HEROES] + list(self.heroes_list)
+            self._update_hero_hint(key, hint)
+        for key in ("stats_day", "stats_month", "recent", "best"):
+            self.who_selected[key] = self.self_name
+            var = self._who_vars.get(key)
+            if var is not None:
+                var.set(self.self_name)
+        self._day_filter = ALL_PEOPLE
+        self._month_filter = ALL_PEOPLE
+        self.day_filter_var.set(ALL_PEOPLE)
+        self.month_filter_var.set(ALL_PEOPLE)
+        self._render_days()
+        self._render_months()
+        self.apply_filter()
+        self._render_best()
 
     # ================= 英雄两阶段筛选（近期 / 最佳 共用） =================
     # 语义：输入框里的文本只是「搜索下拉候选用的关键字」，真正生效的筛选值
@@ -801,13 +881,12 @@ class UIRenderMixin:
         self._hero_blur("best", self.best_hero_filter, event)
 
     def apply_filter(self):
-        """近期战绩：按「已选中」的英雄筛选（觉醒 / 非觉醒视为同一英雄）+ 三态排序。"""
+        """近期战绩：按「已选中」的英雄与成员筛选 + 三态排序。"""
         q = self.hero_selected.get("recent", self.ALL_HEROES)
+        rows = self._who_filtered(self.rows, "recent")
         if q and q != self.ALL_HEROES:
             ql = q.lower()
-            rows = [r for r in self.rows if ql in r["hero"].lower()]
-        else:
-            rows = list(self.rows)
+            rows = [r for r in rows if ql in r["hero"].lower()]
         self._fill_tree(self.tree, rows, self.sort_col, self.sort_state)
         self._update_headings()
 
@@ -824,17 +903,18 @@ class UIRenderMixin:
         hero = self.hero_selected.get("best", self.ALL_HEROES)
         hero_q = hero.lower() if hero != self.ALL_HEROES else ""
         best = {}
-        for r in self.rows:
+        for r in self._who_filtered(self.rows, "best"):
             d = r["difficulty"]
             if d not in allowed:
                 continue
             if hero_q and hero_q not in r["hero"].lower():
                 continue
-            key = (r["hero"], d)
+            # 不同成员各自的「最佳」互不覆盖
+            key = (r.get("uid", self.uid), r["hero"], d)
             cur = best.get(key)
             if cur is None or r["durationSec"] < cur["durationSec"]:
                 best[key] = r
-        rows = sorted(best.values(), key=lambda r: (r["hero"], r["difficulty"]))
+        rows = sorted(best.values(), key=lambda r: (r.get("who", ""), r["hero"], r["difficulty"]))
         self._fill_tree(self.best_tree, rows, self.best_sort_col, self.best_sort_state)
         self._update_best_headings()
 

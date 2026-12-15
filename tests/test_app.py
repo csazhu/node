@@ -86,7 +86,7 @@ def fake_api(token, url, timeout=A.API_TIMEOUT, calls=None, fail_recent=False):
         calls.append((url, timeout, token))
     if url.endswith("/ranking"):
         return {"rank": 12}
-    if url.endswith("/info?include=member"):
+    if "/info?include=" in url:
         return INFO
     if "stats/recent" in url:
         if fail_recent:
