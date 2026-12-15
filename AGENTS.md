@@ -23,7 +23,6 @@
 3. 测试通过后 `git add` + **本地 git commit**（中文描述）。
 4. commit 之后才**打包 exe**，并确认产物生成。
 > 禁止：测试未过就提交/打包、先打包再提交、把 exe 或 config.json 的密钥改动提交进仓库。
-
 ## 4. 取数重试 / 自动刷新与超时口径
 - 启动即取一轮（延迟到事件循环）：每位身份的 3 个业务接口各起独立 daemon 线程并行（当前已导入几人就是几组，见 R062），**取到成功数据即止**；失败最多尝试 **5 次**、每次失败间隔 **0.5 秒**；5 次仍失败的接口本轮静默跳过并保留旧内容。
 - 自动刷新**默认不开启**：顶栏「刷新」按钮左下方小字「自动刷新」小勾默认不勾，默认取完启动那一轮就停；勾上才由 `RefreshController` 在**一轮完成后等 5 秒**发起下一轮（不是发起后计时），不并发、关窗即停。开关状态即时持久化到本地库 `sync_meta.pref_auto_refresh`，**重新打开 exe 沿用上次的开/关**；库无记录时才用 `config.json` 的 `autoRefresh` 作默认（R005）。
@@ -107,6 +106,7 @@
 - R062 [2026-12-15] `多人` 取数/界面按身份分桶：每轮对每位已导入身份各起排行榜/会员赛季资料/近期战绩 3 线程（N 人即 3N），快照按 uid 存 api_snapshots、对局按 uid 存 matches；概览矩阵每人一行同屏展示排名/勇士等级与缺口/会员等级与缺口/总场次/胜率；每日每月统计与近期/最佳战绩都加「是谁的」列和「谁」筛选，默认只看自己；顶栏「加点」窗口把 info.properties 按 26 项属性并排展示三人最新等级
 - R063 [2026-12-15] `接口` 加点数据源：会员/赛季资料接口固定请求 /info?include=member,property，properties 为 [{name,level}] 且只列 level>0；属性顺序/中文名按网站 web/config/properties.ts 与 messages/zh.json 的 26 项，满级 8；自我信息快照仍复用 info，不影响原字段
 - R064 [2026-12-15] `界面` 战绩表交互与精简：近期/最佳战绩行右键「筛选此英雄」+表上方「重置查询」；K/D/A 表头改「杀/死/助」，去掉等级/补刀/金币/英雄伤害/承受伤害/塔杀列，新增是谁的列；表头上方隐藏「点击可排序」「全部英雄」提示条（功能保留）；每日/每月隐藏「点击可排序」「筛选」字样，排序/筛选功能保留
+- R065 [2026-12-15] `界面` 界面文案与布局：所有「是谁的」表头统一改「玩家」，近期/最佳战绩的玩家列紧跟时间列；概览矩阵表头、数据行与外层容器共用同一套列宽配置，保证每位成员的副文本（距下一级还差）落在对应列下；最新加点对比窗口按即时生效/逐级成长/特殊能力三类分组展示 26 项属性，属性名 11 号、数值 12 号加粗，绿色标满级或已激活
 <!-- RULES:END -->
 
 ## 7. 代码索引（按需定位，别通读）
@@ -116,8 +116,8 @@
 - `dota_stats/network.py`：`configure_proxy` / `_normalize_proxy` / `_env_proxy_settings` / `_config_proxy_settings` / `_proxy_host` / `_build_opener` / `_ProxyOpener`（保持 `_opener` 对象身份以便 R052 patch）/ `_opener` / `http_json` / `refresh_id_token` / `api_get` / `DataFetcher`（fetch_ranking/info/recent/history、derive_rows_days、build_profile、collect）/ `FetchCancelled` / `fetch_with_retry` / `RefreshController`。
 - `dota_stats/updater.py`：`version_tuple` / `is_newer` / `fetch_version_info` / `new_changelog_entries` / `download_file` / `build_update_bat` / `apply_update`；服务器清单 `version.json`（R012）。
 - `dota_stats/theme.py`：BG/PANEL/PANEL_SOFT/LINE/TEXT/MUTED/FAINT/ACCENT、S1~S5、FONT_UI/FONT_NUM、BTN_HOVER/PRESSED、BADGE_ALERT_* 等设计 token（口径见 §9）；`_divider`、`_display_width`、`_changelog_lines` / `_changelog_metrics` / `_render_changelog`。
-- `dota_stats/windows.py`：`ChangelogWindow`（`_arm_outside_close` / `_close_if_focus_left` 点击窗口外关闭，`App.btn_changelog` 是入口）/ `UpdateWindow` / `SyncWindow`（三人同步入口 + self「无需同步」+ set_busy / set_progress / set_done / set_error）/ `ImportWindow`（config.json + matches.db 两行导入与状态）/ `PropertyWindow`（26 项属性三人并排对比，R062/R063）。
-- `dota_stats/identity.py`：`load` / `save` / `read_config` / `read_db_count` / `import_person`（identities.json 身份识别、文件校验、对局合并排重，R061）；`dota_stats/properties.py`：`PROPERTY_ROWS` / `level_map` / `display_level`（26 项属性与等级映射，R063）。
+- `dota_stats/windows.py`：`ChangelogWindow`（`_arm_outside_close` / `_close_if_focus_left` 点击窗口外关闭，`App.btn_changelog` 是入口）/ `UpdateWindow` / `SyncWindow`（三人同步入口 + self「无需同步」+ set_busy / set_progress / set_done / set_error）/ `ImportWindow`（config.json + matches.db 两行导入与状态）/ `PropertyWindow`（`_reload` / `_configure_cols`：26 项属性按三类分组、大字号、三人并排对比，R062/R063/R065）。
+- `dota_stats/identity.py`：`load` / `save` / `read_config` / `read_db_count` / `import_person`（identities.json 身份识别、文件校验、对局合并排重，R061）；`dota_stats/properties.py`：`PROPERTY_ROWS` / `PROPERTY_GROUPS` / `property_group` / `grouped_rows` / `level_map` / `display_level`（26 项属性、等级映射与三类分组，R063/R065）。
 - `App` 由 6 个 Mixin 组合，按功能定位：`ui_build.py`（`_build_ui`、版本徽章与表格构建、文本选择/滚轮、clam 状态映射、Notebook 统计表）、`ui_fetch.py`（`refresh` / `_begin_fetch` / `_poll_results` / `_finish*`、自动刷新开关持久化、刷新中旋转特效）、`ui_render.py`（概览卡、会员/勇士表、每日/每月统计、三态排序与过滤、滚动恢复）、`ui_version.py`（徽章状态、检查/更新队列、下载与重启）、`ui_sync.py`（`_show_sync_window` / `_start_full_sync` / `_poll_sync`）、`ui_people.py`（身份/导入/加点窗口与 `_update_who_options`，R061~R063）；`dota_stats/app_core.py` 定义 `App`（`__init__` 状态初始化、`_on_close`）。
 - `storage.py`（本地 SQLite 战绩库）：`init_db` / `upsert_matches`（唯一索引 + INSERT OR IGNORE 幂等）/ `fetch_matches` / `daily_stats` / `monthly_stats` / `stats_signature` / `get_meta` / `set_meta` / `indexes`（sync_meta 同时存放 UI 偏好 pref_auto_refresh，见 R005）；索引与库路径口径见 R046。
 - `tests/test_app.py`（等级/重试/调度/GUI 冒烟）、`test_ui.py`（排序、无感知刷新、手动刷新、开关持久化）、`test_version.py`（版本检查/下载/弹窗）、`test_storage.py`（SQLite 幂等）、`test_sync.py`（同步与读库渲染）、`test_people.py`（多人身份导入/排重/加点窗口/右键筛选，R061~R064）、`test_structure.py`（门面兼容契约回归，R052）、`test_proxy.py`（config 代理与 opener 重建）、`test_rules.py`（规则脚本）；`tools/rule.py` 维护 §6 规则清单。

@@ -156,11 +156,21 @@ class TestPeopleGui(unittest.TestCase):
                 "durationText": "20:00", "durationSec": 1200, "battlePoints": 100,
                 "kills": 1, "deaths": 2, "assists": 3, "who": "自己"}
 
-    def test_property_window_shows_all_people(self):
+    def test_property_window_groups_all_people_with_large_font(self):
         self.app._show_property_window()
         win = self.app._property_window
-        self.assertEqual(win.tree["columns"], ("属性", "自己（自己）"))
-        self.assertEqual(len(win.tree.get_children()), len(properties.PROPERTY_ROWS))
+        self.assertEqual([lbl.cget("text").split("  ·")[0] for lbl in win.group_labels],
+                         list(properties.PROPERTY_GROUPS))
+        self.assertEqual(len(win.property_rows), len(properties.PROPERTY_ROWS))
+        self.assertEqual(sum(r["group"] == "特殊能力" for r in win.property_rows), 4)
+        texts = []
+        for section in win.content.winfo_children():
+            for child in section.winfo_children():
+                if isinstance(child, A.tk.Label):
+                    texts.append(child.cget("text"))
+        self.assertIn("自己（自己）", texts)
+        self.assertIn("属性", texts)
+        self.assertIn("12", win.property_rows[0]["values"][0].cget("font"))
 
 
 if __name__ == "__main__":

@@ -37,6 +37,22 @@ PROPERTY_ROWS = (
 )
 
 
+# 加点窗口按三类展示：即时生效 / 逐级成长 / 一次点满的特殊能力。
+PROPERTY_GROUPS = ("即时生效", "逐级成长", "特殊能力")
+
+
+def property_group(row):
+    """按属性行（PROPERTY_ROWS 的一项）归类，供分组展示使用。"""
+    _key, _label, group, _value, _unit, one_shot = row
+    return "特殊能力" if one_shot else ("即时生效" if group == "即时" else "逐级成长")
+
+
+def grouped_rows():
+    """返回 [(组名, 该组属性行)]，保持 PROPERTY_ROWS 原始顺序。"""
+    return [(g, [r for r in PROPERTY_ROWS if property_group(r) == g])
+            for g in PROPERTY_GROUPS]
+
+
 def level_map(info):
     """把 info 快照里的 properties 数组整理成 name -> level。"""
     out = {}

@@ -261,7 +261,7 @@ class UIRenderMixin:
     # 表头列名 → 行字典排序键；日期/月份已是 YYYY-MM-DD / YYYY-MM 文本，字典序即时间序；
     # 总耗时用数值 sec（秒），避免按 "2时3分" 这样的展示串字典序排序出错
     _STATS_SORT_KEYS = {
-        "日期": "date", "月份": "date", "是谁的": "who",
+        "日期": "date", "月份": "date", "玩家": "who",
         "场次": "count", "积分": "points", "总耗时": "sec", "效率": "eff",
     }
 
@@ -540,13 +540,12 @@ class UIRenderMixin:
     # ================= 通用表格填充（近期 / 最佳 共用） =================
     @staticmethod
     def _row_display_values(r):
-        """展示 7 列：时间 / 难度 / 英雄 / 时长 / 勇士积分 / 杀死助 / 是谁的。"""
+        """展示 7 列：时间 / 玩家 / 难度 / 英雄 / 时长 / 勇士积分 / 杀死助。"""
         hero = r["hero"] + ("  [觉醒]" if r["awaken"] else "") + ("  [掉线]" if r["disconnected"] else "")
         return (
-            r["time"], r["difficulty"], hero, r["durationText"],
+            r["time"], r.get("who", ""), r["difficulty"], hero, r["durationText"],
             f"+{r['battlePoints']}",
             f"{r['kills']}/{r['deaths']}/{r['assists']}",
-            r.get("who", ""),
         )
 
     def _fill_tree(self, tree, rows, sort_col, sort_state):

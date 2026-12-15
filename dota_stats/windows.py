@@ -7,7 +7,7 @@ from tkinter import filedialog, ttk
 from datetime import datetime
 from .config import APP_VERSION
 from .identity import KNOWN_NAMES
-from .properties import PROPERTY_MAX_LEVEL, PROPERTY_ROWS, display_level, level_map
+from .properties import PROPERTY_MAX_LEVEL, display_level, grouped_rows, level_map
 import storage
 from .theme import ACCENT, ACCENT_HOVER, BG, FAINT, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _changelog_metrics, _render_changelog
 from .updater import new_changelog_entries
@@ -477,7 +477,10 @@ class ImportWindow(tk.Toplevel):
 
 
 class PropertyWindow(tk.Toplevel):
-    """三人最新加点并排对比：属性名固定，右侧每人一列，颜色标出满级。"""
+    """三人最新加点对比：按类别分组、大字号，属性名固定、每人一列并排。"""
+
+    NAME_WIDTH = 280
+    PERSON_WIDTH = 230
 
     def __init__(self, master, app):
         super().__init__(master)
@@ -485,45 +488,67 @@ class PropertyWindow(tk.Toplevel):
         self.title("最新加点对比")
         self.configure(bg=BG)
         self.transient(master)
-        self.geometry("980x760")
-        self.minsize(760, 420)
+        self.geometry("1120x780")
+        self.minsize(860, 520)
 
-        head = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S4, S5, S2))
+        head = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S4, S5, S3))
         head.pack(fill="x")
-        tk.Frame(head, bg=ACCENT, width=3, height=20).pack(side="left", padx=(0, S2))
+        tk.Frame(head, bg=ACCENT, width=3, height=22).pack(side="left", padx=(0, S2))
         ttk.Label(head, text="最新加点对比", style="Head.TLabel").pack(side="left")
         ttk.Button(head, text="刷新数据", style="Ghost.TButton",
                    command=self._refresh).pack(side="right")
         ttk.Label(
-            head, text="数据取自各成员 info 接口的 properties；满级 8 以绿色标出",
+            head,
+            text="数据取自各成员 info 接口的 properties；绿色 = 已满级（8 级）或已激活",
             style="Muted.TLabel",
         ).pack(anchor="w", pady=(S2, 0))
 
         body = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S2, S5, S2))
         body.pack(fill="both", expand=True)
-        self.tree = ttk.Treeview(body, show="headings", height=27)
-        self.tree.pack(side="left", fill="both", expand=True)
-        sb = ttk.Scrollbar(body, orient="vertical", command=self.tree.yview,
+        self.canvas = tk.Canvas(body, bg=BG, highlightthickness=0)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        sb = ttk.Scrollbar(body, orient="vertical", command=self.canvas.yview,
                            style="Dark.Vertical.TScrollbar")
         sb.pack(side="right", fill="y")
-        self.tree.configure(yscrollcommand=sb.set)
-        self.tree.tag_configure("instant", background="#292413", foreground="#f0d888")
-        self.tree.tag_configure("scaling", background="#2a1d1d", foreground="#f0b4ad")
-        self.tree.tag_configure("skill", background="#1b2933", foreground="#a9cce6")
-        self.tree.tag_configure("full", foreground=SUCCESS)
-        self.tree.tag_configure("missing", foreground=FAINT)
+        self.canvas.configure(yscrollcommand=sb.set)
+        self.canvas.bind("<MouseWheel>", self._on_mousewheel)
+        self.content = tk.Frame(self.canvas, bg=BG)
+        self._content_win = self.canvas.create_window(
+            (0, 0), window=self.content, anchor="nw"
+        )
+        self.content.bind(
+            "<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        )
+        self.canvas.bind(
+            "<Configure>", lambda e: self.canvas.itemconfig(self._content_win, width=e.width)
+        )
 
         bar = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S2, S5, S4))
         bar.pack(fill="x")
         ttk.Button(bar, text="关闭", style="Ghost.TButton", command=self.destroy).pack(side="right")
+        self.group_labels = []
+        self.property_rows = []
         self._reload()
 
+    def _on_mousewheel(self, event):
+        self.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+        return "break"
+
+    def _configure_cols(self, widget, count):
+        """每个分组的表头/数据行都用同一套列宽，保证三人列垂直对齐。"""
+        for i in range(count):
+            widget.columnconfigure(
+                i,
+                minsize=self.NAME_WIDTH if i == 0 else self.PERSON_WIDTH,
+                weight=1 if i else 0,
+            )
+
     def _reload(self):
+        for w in self.content.winfo_children():
+            w.destroy()
+        self.group_labels = []
+        self.property_rows = []
         people = list(self.app.identities)[:3]
-        cols = ["属性"] + [f"{p['name']}{'（自己）' if p['is_self'] else ''}" for p in people]
-        self.tree["columns"] = cols
-        self.tree.heading("属性", text="属性名称", anchor="w")
-        self.tree.column("属性", width=210, anchor="w")
         levels = []
         for p in people:
             raw = storage.load_snapshot(self.app.db_path, p["uid"], "info")
@@ -532,22 +557,68 @@ class PropertyWindow(tk.Toplevel):
             except (TypeError, ValueError):
                 info = {}
             levels.append(level_map(info))
-        for col, p in zip(cols[1:], people):
-            self.tree.heading(col, text=col)
-            self.tree.column(col, width=220, anchor="center")
-        for item in self.tree.get_children():
-            self.tree.delete(item)
-        for key, label, group, _value, _unit, one_shot in PROPERTY_ROWS:
-            values = [label]
-            for lm in levels:
-                values.append(display_level(key, lm.get(key, 0), one_shot))
-            full = any(
-                lm.get(key, 0) >= PROPERTY_MAX_LEVEL and not one_shot for lm in levels
+        names = [
+            f"{p['name']}{'（自己）' if p['is_self'] else ''}" for p in people
+        ]
+        col_count = 1 + len(names)
+        self._configure_cols(self.content, col_count)
+        row_idx = 0
+        for group_name, rows in grouped_rows():
+            section = tk.Frame(self.content, bg=PANEL_SOFT)
+            section.grid(row=row_idx, column=0, columnspan=col_count, sticky="ew",
+                         pady=(S3, 0))
+            tk.Frame(section, bg=ACCENT, width=3, height=18).pack(
+                side="left", padx=(S2, S2), pady=S2
             )
-            tags = [group]
-            if full:
-                tags.append("full")
-            self.tree.insert("", "end", values=values, tags=tuple(tags))
+            title = tk.Label(
+                section, text=f"{group_name}  ·  {len(rows)} 项", bg=PANEL_SOFT,
+                fg=TEXT, font=(FONT_UI, 12, "bold"), anchor="w",
+            )
+            title.pack(side="left", pady=S2)
+            self.group_labels.append(title)
+            row_idx += 1
+
+            head_row = tk.Frame(self.content, bg=BG)
+            head_row.grid(row=row_idx, column=0, columnspan=col_count, sticky="ew")
+            self._configure_cols(head_row, col_count)
+            tk.Label(head_row, text="属性", bg=BG, fg=MUTED,
+                     font=(FONT_UI, 11, "bold"), anchor="w").grid(
+                row=0, column=0, sticky="ew", padx=(S3, S2), pady=S1)
+            for j, name in enumerate(names, start=1):
+                tk.Label(head_row, text=name, bg=BG, fg=ACCENT,
+                         font=(FONT_UI, 11, "bold"), anchor="center").grid(
+                    row=0, column=j, sticky="ew", padx=S2, pady=S1)
+            row_idx += 1
+
+            for n, item in enumerate(rows):
+                key, label, _group, _value, _unit, one_shot = item
+                bg = PANEL if n % 2 == 0 else PANEL_SOFT
+                line = tk.Frame(self.content, bg=bg)
+                line.grid(row=row_idx, column=0, columnspan=col_count, sticky="ew")
+                self._configure_cols(line, col_count)
+                tk.Frame(line, bg=LINE, height=1).grid(
+                    row=1, column=0, columnspan=col_count, sticky="ew")
+                tk.Label(line, text=label, bg=bg, fg=TEXT,
+                         font=(FONT_UI, 11), anchor="w").grid(
+                    row=0, column=0, sticky="ew", padx=(S3, S2), pady=S2)
+                values = []
+                for j, lm in enumerate(levels, start=1):
+                    level = lm.get(key, 0)
+                    text = display_level(key, level, one_shot)
+                    if text == "—":
+                        text = "-"  # Consolas 对 em dash 渲染异常，等宽短横更清楚
+                    filled = level >= PROPERTY_MAX_LEVEL
+                    fg = SUCCESS if filled else (FAINT if not level else TEXT)
+                    cell = tk.Label(line, text=text, bg=bg, fg=fg,
+                                    font=(FONT_UI, 12, "bold"), anchor="center")
+                    cell.grid(row=0, column=j, sticky="ew", padx=S2, pady=S2)
+                    values.append(cell)
+                self.property_rows.append({
+                    "key": key, "label": label, "group": group_name,
+                    "one_shot": one_shot, "values": values,
+                })
+                row_idx += 1
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
 
     def _refresh(self):
         self.app.refresh()

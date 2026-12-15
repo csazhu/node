@@ -192,10 +192,13 @@ class UIBuildMixin:
         self.cards_frame.pack(fill="x", padx=S5, pady=(S3, S3))
         self.cards_widths = (120, 110, 205, 205, 120, 120)
         self.cards_headers = ("成员", "排名", "勇士等级", "会员等级", "总场次", "胜率")
-        for i, w in enumerate(self.cards_widths):
-            self.cards_frame.columnconfigure(i, minsize=w, weight=1 if i in (2, 3) else 0)
         head = tk.Frame(self.cards_frame, bg=PANEL_SOFT)
         head.grid(row=0, column=0, columnspan=6, sticky="ew")
+        # 表头、数据行、外层容器必须用同一套列宽，否则副文本（距下一级还差）
+        # 会串到相邻列下方，视觉上像没对齐。统一三个层级的 columnconfigure。
+        for widget in (self.cards_frame, head):
+            for i, w in enumerate(self.cards_widths):
+                widget.columnconfigure(i, minsize=w, weight=1 if i in (2, 3) else 0)
         for i, text in enumerate(self.cards_headers):
             tk.Label(head, text=text, bg=PANEL_SOFT, fg=MUTED,
                      font=(FONT_UI, 9, "bold"), anchor="w").grid(
@@ -236,8 +239,8 @@ class UIBuildMixin:
         # ---------- 统计区：每日 / 每月两个 tab，固定预留 10 行高度 + 内部滚动 ----------
         DAY_VISIBLE_ROWS = 10
         DAY_ROW_H = 34
-        self.day_cols_def = (("日期", 104), ("是谁的", 92), ("场次", 52), ("积分", 76), ("总耗时", 76), ("效率", 74))
-        self.month_cols_def = (("月份", 104), ("是谁的", 92), ("场次", 52), ("积分", 76), ("总耗时", 76), ("效率", 74))
+        self.day_cols_def = (("日期", 104), ("玩家", 92), ("场次", 52), ("积分", 76), ("总耗时", 76), ("效率", 74))
+        self.month_cols_def = (("月份", 104), ("玩家", 92), ("场次", 52), ("积分", 76), ("总耗时", 76), ("效率", 74))
         # 会员等级预测表：竖向排列（一列一项），表头固定三列
         self.mem_cols_def = (("等级", 80), ("达成日期", 150), ("所需天数", 120))
         self.stats_nb = ttk.Notebook(left)
@@ -455,15 +458,16 @@ class UIBuildMixin:
         right.rowconfigure(0, weight=1)
         right.columnconfigure(0, weight=1)
 
-        cols = ("time", "difficulty", "hero", "duration", "bp", "kda", "who")
+        # 玩家列紧跟时间列：一眼先看到「什么时候、是谁」，再看对局细节
+        cols = ("time", "who", "difficulty", "hero", "duration", "bp", "kda")
         headers = (
             ("time", "时间", 136),
+            ("who", "玩家", 96),
             ("difficulty", "难度", 42),
             ("hero", "英雄", 96),
             ("duration", "时长", 52),
             ("bp", "勇士积分", 68),
             ("kda", "杀/死/助", 86),
-            ("who", "是谁的", 96),
         )
 
         self.rec_nb = ttk.Notebook(right, style="TNotebook")
@@ -596,6 +600,8 @@ class UIBuildMixin:
         for row, person in enumerate(self.identities, start=1):
             f = tk.Frame(self.cards_frame, bg=PANEL)
             f.grid(row=row, column=0, columnspan=6, sticky="ew")
+            for i, w in enumerate(self.cards_widths):
+                f.columnconfigure(i, minsize=w, weight=1 if i in (2, 3) else 0)
             tk.Frame(f, bg=LINE, height=1).grid(
                 row=1, column=0, columnspan=6, sticky="ew")
             cells = []
