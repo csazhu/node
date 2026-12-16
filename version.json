@@ -1,8 +1,20 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.2.1",
+      "date": "2026-12-16",
+      "items": [
+        "升级为多人面板：可在同一客户端查看自己 + 已导入伙伴的资料，概览区每人一行同屏展示排名、勇士等级及缺口、会员等级及缺口、总场次、胜率",
+        "同步窗口新增猪猪 / 归海碧空 / Sniper 三个入口：各自导入 config.json 与 matches.db，确认后按 (uid, endedAt) 合并进本地战绩库并自动排重，可重复导入",
+        "每日 / 每月统计、近期 / 最佳战绩新增「玩家」列与「谁」筛选，默认只看自己；静默刷新按已导入身份数取数",
+        "新增「最新加点对比」窗口：26 项属性分三类并排展示三人加点，满级 8 以统一金黄色高亮，窗口居中等高主窗口",
+        "近期 / 最佳战绩：行右键「筛选此英雄」+ 重置查询，列精简为时间 / 玩家 / 难度 / 英雄 / 时长 / 勇士积分 / 杀死助",
+        "最佳战绩默认按时长由低到高排序"
+      ]
+    },
     {
       "version": "1.2.0",
       "date": "2026-11-13",
