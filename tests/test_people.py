@@ -172,6 +172,17 @@ class TestPeopleGui(unittest.TestCase):
         self.assertIn("属性", texts)
         self.assertIn("12", win.property_rows[0]["values"][0].cget("font"))
 
+    def test_property_window_mousewheel_scrolls_own_canvas(self):
+        self.app._show_property_window()
+        win = self.app._property_window
+        # 必须绑在 Toplevel 层：子部件上的滚轮事件由 bindtags 传到 Toplevel，
+        # 只绑 Canvas 时鼠标停在属性 Label 上会被主窗口的 bind_all 吞掉。
+        self.assertTrue(win.bind("<MouseWheel>"))
+        with mock.patch.object(win.canvas, "yview_scroll") as scroll:
+            event = type("Wheel", (), {"delta": -120})()
+            self.assertEqual(win._on_mousewheel(event), "break")
+            scroll.assert_called_once_with(3, "units")
+
 
 if __name__ == "__main__":
     unittest.main()

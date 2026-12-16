@@ -511,6 +511,11 @@ class PropertyWindow(tk.Toplevel):
                            style="Dark.Vertical.TScrollbar")
         sb.pack(side="right", fill="y")
         self.canvas.configure(yscrollcommand=sb.set)
+        # 主窗口用 root.bind_all 处理滚轮，全局绑定位于 bindtags 的 "all" 层，
+        # 会先被子部件（Label/Frame）收到；只在 Canvas 上绑定时，鼠标停在属性
+        # 文字上滚轮就被全局处理器吞掉，窗口纹丝不动。绑定到 Toplevel 层并在
+        # 处理器里返回 break，才能覆盖所有子部件且阻止全局处理器抢事件。
+        self.bind("<MouseWheel>", self._on_mousewheel)
         self.canvas.bind("<MouseWheel>", self._on_mousewheel)
         self.content = tk.Frame(self.canvas, bg=BG)
         self._content_win = self.canvas.create_window(
@@ -531,7 +536,8 @@ class PropertyWindow(tk.Toplevel):
         self._reload()
 
     def _on_mousewheel(self, event):
-        self.canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+        # 每次滚 3 行，与主窗口左列滚动手感一致；break 阻止 bind_all 的全局处理器
+        self.canvas.yview_scroll(-3 if event.delta > 0 else 3, "units")
         return "break"
 
     def _configure_cols(self, widget, count):
