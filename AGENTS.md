@@ -32,7 +32,6 @@
 - `config.json` 可选覆盖：`apiTimeout`、`tokenTimeout`、`autoRefreshIntervalMs`（毫秒，默认 5000）、`autoRefresh`（0/1，默认 0；仅首次运行/无本地记录时作默认）、`fetchMaxAttempts`（默认 5）、`fetchRetryIntervalMs`（毫秒，默认 500）；`proxy` 为统一代理，可用 `httpProxy` / `httpsProxy` 分协议覆盖，写 `""` 或 0 表示显式直连，不写则沿用环境变量、都没有则直连。
 - **无感知刷新**：自动轮不改鼠标光标（禁止 watch）、不反复改写状态栏、保留滚动位置/搜索词/排序状态；数据未变跳过重建；接口失败静默（R034）。仅首轮显示「正在加载数据...」，手动轮的反馈只走按钮特效、不动状态栏。
 - **战绩表头排序**：点击三态循环「升序 ▲ → 降序 ▼ → 恢复原始顺序」，换列从升序开始；按 `SORT_KEYS` 里的原始数值排序（不用带千分位的显示字符串），排序状态跨自动刷新保持。**最佳战绩默认即按时长升序 ▲**（未点表头时，`best_sort_col=duration`、`best_sort_state=1`）。
-
 ## 5. 业务口径（勿擅自修改）
 - 会员：`need(L→L+1)=1000+50*(L-1)`，`cum(L)=1000*(L-1)+25*(L-1)*(L-2)`（MEMBER_STEP=50, MEMBER_BASE=1）。校验：20→21 需 1950；总经验 27550+550=28100 → 20 级。
 - 勇士：`need(L→L+1)=100*L`，`cum(L)=50*L*(L-1)`（WARRIOR_STEP=100, WARRIOR_BASE=10）。校验：71→72 需 7100；总积分 248500+3211=251711 → 71 级。
@@ -108,6 +107,7 @@
 - R065 [2026-12-15] `界面` 界面文案与布局：所有「是谁的」表头统一改「玩家」，近期/最佳战绩的玩家列紧跟时间列；概览矩阵表头、数据行与外层容器共用同一套列宽配置，保证每位成员的副文本（距下一级还差）落在对应列下；最新加点对比窗口按即时生效/逐级成长/特殊能力三类分组展示 26 项属性，属性名 11 号、数值 12 号加粗，绿色标满级或已激活
 - R066 [2026-12-16] `界面` 弹窗滚轮：主窗口用 root.bind_all 处理 <MouseWheel>，独立 Toplevel（如最新加点对比）必须把滚轮绑定在 Toplevel 层并在处理器返回 break；只绑 Canvas 时，鼠标停在属性 Label/Frame 上的滚轮会被 bindtags 的 all 层全局处理器吞掉，弹窗自身不滚动。每次滚动 3 行，与主窗口手感一致
 - R067 [2026-12-16] `界面` 加点对比排版紧凑：属性名最长 11 字、数值只有 0~8 个位数或「已激活」，属性名列固定 196px、每人数值列 112px；窗口宽度按实际人数动态计算（196 + 112×N + 76），不按固定 1120px 留白；说明文字独占第二行并限制 wraplength，滚动条用原生 tk.Scrollbar 显式深色，避免浅色槽破坏深色窗口
+- R068 [2026-12-16] `界面` 加点对比窗口：_place_on_master 取主窗口 winfo_height 作等高、winfo_rootx+(主窗口宽-本窗宽)//2 水平居中、顶部对齐，取值为 1 退回 req 尺寸；满级 8 单元格统一 theme.FULL 亮金字+FULL_BG 深金底+13 号加粗、三人同色一眼可辨，未满级沿用斑马纹，说明写「金黄色=满级（8 级），三人统一高亮」
 <!-- RULES:END -->
 ## 7. 代码索引（按需定位，别通读）
 - 入口 `app.py`（约 174 行门面）：re-export 全部旧名称、`_FacadeModule` patch 广播（R052）、`main()`（启动后调 `App.start_version_check`）；PyInstaller 仍以它为入口（R053）。
@@ -115,8 +115,8 @@
 - `dota_stats/domain.py`：`get_game_date` / `local_time_str` / `fmt_duration` / `_difficulty_sort_key` / `SORT_KEYS` / MEMBER_*、WARRIOR_* / `level_need` / `level_cum` / `level_from_exp`（§5 公式）。
 - `dota_stats/network.py`：`configure_proxy` / `_normalize_proxy` / `_env_proxy_settings` / `_config_proxy_settings` / `_proxy_host` / `_build_opener` / `_ProxyOpener`（保持 `_opener` 对象身份以便 R052 patch）/ `_opener` / `http_json` / `refresh_id_token` / `api_get` / `DataFetcher`（fetch_ranking/info/recent/history、derive_rows_days、build_profile、collect）/ `FetchCancelled` / `fetch_with_retry` / `RefreshController`。
 - `dota_stats/updater.py`：`version_tuple` / `is_newer` / `fetch_version_info` / `new_changelog_entries` / `download_file` / `build_update_bat` / `apply_update`；服务器清单 `version.json`（R012）。
-- `dota_stats/theme.py`：BG/PANEL/PANEL_SOFT/LINE/TEXT/MUTED/FAINT/ACCENT、S1~S5、FONT_UI/FONT_NUM、BTN_HOVER/PRESSED、BADGE_ALERT_* 等设计 token（口径见 §9）；`_divider`、`_display_width`、`_changelog_lines` / `_changelog_metrics` / `_render_changelog`。
-- `dota_stats/windows.py`：`ChangelogWindow`（`_arm_outside_close` / `_close_if_focus_left` 点击窗口外关闭，`App.btn_changelog` 是入口）/ `UpdateWindow` / `SyncWindow`（三人同步入口 + self「无需同步」+ set_busy / set_progress / set_done / set_error）/ `ImportWindow`（config.json + matches.db 两行导入与状态）/ `PropertyWindow`（`_reload` / `_configure_cols` / `_on_mousewheel`：26 项属性按三类分组、属性名列 196px / 每人 112px 按人数动态收窄，滚轮绑 Toplevel 层并 break，R062/R063/R065~R067）。
+- `dota_stats/theme.py`：BG/PANEL/PANEL_SOFT/LINE/TEXT/MUTED/FAINT/ACCENT、S1~S5、FONT_UI/FONT_NUM、BTN_HOVER/PRESSED、FULL/FULL_BG（满级高亮）、BADGE_ALERT_* 等设计 token（口径见 §9）；`_divider`、`_display_width`、`_changelog_lines` / `_changelog_metrics` / `_render_changelog`。
+- `dota_stats/windows.py`：`ChangelogWindow`（`_arm_outside_close` / `_close_if_focus_left` 点击窗口外关闭，`App.btn_changelog` 是入口）/ `UpdateWindow` / `SyncWindow`（三人同步入口 + self「无需同步」+ set_busy / set_progress / set_done / set_error）/ `ImportWindow`（config.json + matches.db 两行导入与状态）/ `PropertyWindow`（`_reload` / `_configure_cols` / `_on_mousewheel`：26 项属性按三类分组、属性名列 196px / 每人 112px 按人数动态收窄，滚轮绑 Toplevel 层并 break，R062/R063/R065~R067）；`_place_on_master` 居中且等高主窗口、满级 8 金黄高亮（R068）。
 - `dota_stats/identity.py`：`load` / `save` / `read_config` / `read_db_count` / `import_person`（identities.json 身份识别、文件校验、对局合并排重，R061）；`dota_stats/properties.py`：`PROPERTY_ROWS` / `PROPERTY_GROUPS` / `property_group` / `grouped_rows` / `level_map` / `display_level`（26 项属性、等级映射与三类分组，R063/R065）。
 - `App` 由 6 个 Mixin 组合，按功能定位：`ui_build.py`（`_build_ui`、版本徽章与表格构建、文本选择/滚轮、clam 状态映射、Notebook 统计表）、`ui_fetch.py`（`refresh` / `_begin_fetch` / `_poll_results` / `_finish*`、自动刷新开关持久化、刷新中旋转特效）、`ui_render.py`（概览卡、会员/勇士表、每日/每月统计、三态排序与过滤、滚动恢复）、`ui_version.py`（徽章状态、检查/更新队列、下载与重启）、`ui_sync.py`（`_show_sync_window` / `_start_full_sync` / `_poll_sync`）、`ui_people.py`（身份/导入/加点窗口与 `_update_who_options`，R061~R063）；`dota_stats/app_core.py` 定义 `App`（`__init__` 状态初始化、`_on_close`）。
 - `storage.py`（本地 SQLite 战绩库）：`init_db` / `upsert_matches`（唯一索引 + INSERT OR IGNORE 幂等）/ `fetch_matches` / `daily_stats` / `monthly_stats` / `stats_signature` / `get_meta` / `set_meta` / `indexes`（sync_meta 同时存放 UI 偏好 pref_auto_refresh，见 R005）；索引与库路径口径见 R046。

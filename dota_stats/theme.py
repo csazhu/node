@@ -21,6 +21,8 @@ ACCENT = "#e8a33d"      # 唯一强调色：关键动作、焦点、高亮数值
 ACCENT_HOVER = "#f3b65c"
 ACCENT_SOFT = "#3a2c17" # 强调色低饱和深底：标签 / 进度 / 辅助态
 SUCCESS = "#7fb98a"
+FULL = "#ffd45c"        # 满级(8)高亮字：醒目金黄，三人统一
+FULL_BG = "#4a3617"     # 满级单元格底色：深金，和亮字成对，一眼可辨
 DANGER = "#e5716a"
 GOLD = "#e8a33d"
 # clam 主题默认把按钮 hover 背景映射成近白色 (#eeebe7)，深色界面必须整体

@@ -9,7 +9,7 @@ from .config import APP_VERSION
 from .identity import KNOWN_NAMES
 from .properties import PROPERTY_MAX_LEVEL, display_level, grouped_rows, level_map
 import storage
-from .theme import ACCENT, ACCENT_HOVER, BG, FAINT, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _changelog_metrics, _render_changelog
+from .theme import ACCENT, ACCENT_HOVER, BG, FAINT, FULL, FULL_BG, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _changelog_metrics, _render_changelog
 from .updater import new_changelog_entries
 
 
@@ -490,8 +490,7 @@ class PropertyWindow(tk.Toplevel):
         self.title("最新加点对比")
         self.configure(bg=BG)
         self.transient(master)
-        self.geometry("640x720")  # 具体宽度在 _reload 按实际人数收紧
-        self.minsize(340, 480)
+        self.minsize(340, 240)  # 高度随主窗口，具体几何在 _place_on_master 统一设置
 
         head = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S4, S5, S3))
         head.pack(fill="x")
@@ -503,7 +502,7 @@ class PropertyWindow(tk.Toplevel):
                    command=self._refresh).pack(side="right")
         ttk.Label(
             head,
-            text="数据来源：各成员 info 接口；绿色 = 满级（8 级）或已激活",
+            text="数据来源：各成员 info 接口；金黄色 = 满级（8 级），三人统一高亮",
             style="Muted.TLabel", wraplength=300,
         ).pack(anchor="w", pady=(S2, 0))
 
@@ -573,10 +572,9 @@ class PropertyWindow(tk.Toplevel):
             f"{p['name']}{'（自己）' if p['is_self'] else ''}" for p in people
         ]
         col_count = 1 + len(names)
-        # 窗口宽度 = 列宽之和 + 左右内边距 + 滚动条余量，避免窄列被拉伸或空白过多
-        self.geometry(
-            f"{self.NAME_WIDTH + self.PERSON_WIDTH * len(names) + 76}x720"
-        )
+        # 几何统一交给 _place_on_master：宽度按人数收紧，高度与主窗口一致并居中
+        width = self.NAME_WIDTH + self.PERSON_WIDTH * len(names) + 76
+        self._place_on_master(width)
         self._configure_cols(self.content, col_count)
         row_idx = 0
         for group_name, rows in grouped_rows():
@@ -624,9 +622,14 @@ class PropertyWindow(tk.Toplevel):
                     if text == "—":
                         text = "-"  # Consolas 对 em dash 渲染异常，等宽短横更清楚
                     filled = level >= PROPERTY_MAX_LEVEL
-                    fg = SUCCESS if filled else (FAINT if not level else TEXT)
-                    cell = tk.Label(line, text=text, bg=bg, fg=fg,
-                                    font=(FONT_UI, 12, "bold"), anchor="center")
+                    # 满级 8 统一高亮：深金底 + 亮金字 + 加大字号，三人同色，
+                    # 一眼扫过去就能定位；未满级沿用斑马纹底色。
+                    if filled:
+                        cell_bg, fg, size = FULL_BG, FULL, 13
+                    else:
+                        cell_bg, fg, size = bg, (FAINT if not level else TEXT), 12
+                    cell = tk.Label(line, text=text, bg=cell_bg, fg=fg,
+                                    font=(FONT_UI, size, "bold"), anchor="center")
                     cell.grid(row=0, column=j, sticky="ew", padx=2, pady=S2)
                     values.append(cell)
                 self.property_rows.append({
@@ -635,6 +638,29 @@ class PropertyWindow(tk.Toplevel):
                 })
                 row_idx += 1
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
+    def _place_on_master(self, width):
+        """窗口居中于主窗口，高度与主窗口一致（仅宽度按实际人数变化）。
+
+        主窗口由用户点击按钮触发，正常已映射、winfo_* 可用；测试或极早调用时
+        可能拿到 1，退回请求尺寸/屏幕尺寸避免算出负数或贴到屏幕左上角。
+        """
+        try:
+            master = self.master
+            mw = master.winfo_width()
+            mh = master.winfo_height()
+            if mw <= 1:
+                mw = master.winfo_reqwidth()
+            if mh <= 1:
+                mh = master.winfo_reqheight()
+            mx = master.winfo_rootx()
+            my = master.winfo_rooty()
+        except Exception:
+            mw, mh, mx, my = 1000, 720, 0, 0
+        height = max(1, mh)
+        x = mx + (mw - width) // 2
+        y = my + (mh - height) // 2  # 高度相同，实际等于主窗口顶部
+        self.geometry(f"{width}x{height}+{max(0, x)}+{max(0, y)}")
 
     def _refresh(self):
         self.app.refresh()

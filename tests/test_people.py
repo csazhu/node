@@ -13,7 +13,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 import app as A  # noqa: E402
 import storage  # noqa: E402
-from dota_stats import identity, properties  # noqa: E402
+from dota_stats import identity, properties, windows  # noqa: E402
 
 CFG = {"userId": "111", "refreshToken": "RT", "tzOffset": 8,
        "gameDayStartHour": 8, "taskPoints": 300}
@@ -182,6 +182,43 @@ class TestPeopleGui(unittest.TestCase):
             event = type("Wheel", (), {"delta": -120})()
             self.assertEqual(win._on_mousewheel(event), "break")
             scroll.assert_called_once_with(3, "units")
+
+    def test_property_window_centered_and_master_height(self):
+        """加点窗口与主窗口等高、水平居中。"""
+        root = self.root
+        win = windows.PropertyWindow(root, self.app)
+        try:
+            with mock.patch.object(root, "winfo_width", return_value=1000), \
+                    mock.patch.object(root, "winfo_height", return_value=700), \
+                    mock.patch.object(root, "winfo_rootx", return_value=80), \
+                    mock.patch.object(root, "winfo_rooty", return_value=50), \
+                    mock.patch.object(win, "geometry") as set_geometry:
+                win._place_on_master(384)
+                # 形如 384x700+388+50：高度等于主窗口 700，y 与主窗口顶部一致
+                set_geometry.assert_called_once_with("384x700+388+50")
+        finally:
+            win.destroy()
+
+    def test_property_window_full_level_uses_unified_highlight(self):
+        """满级 8 用统一醒目金黄底/字，三人都一样；非满级不套用。"""
+        from dota_stats import theme
+        # 给第一位成员造满级属性，其余成员保持 0 级
+        uid = self.app.identities[0]["uid"]
+        full = "property_cooldown_percentage"
+        storage.save_snapshot(self.app.db_path, uid, "info", json.dumps(
+            {"properties": [{"name": full, "level": 8}]}))
+        self.app._show_property_window()
+        win = self.app._property_window
+        full_cells = [r["values"][0] for r in win.property_rows if r["key"] == full]
+        for cell in full_cells:
+            self.assertTrue(cell["text"] in ("8", "已激活"))
+            self.assertEqual(cell.cget("bg"), theme.FULL_BG)
+            self.assertEqual(cell.cget("fg"), theme.FULL)
+            self.assertIn("13", cell.cget("font"))
+        # 未满级单元格保持普通前景，不用满级色
+        low = [r["values"][0] for r in win.property_rows
+               if r["key"] == "property_movespeed_bonus_constant"][0]
+        self.assertNotEqual(low.cget("bg"), theme.FULL_BG)
 
 
 if __name__ == "__main__":
