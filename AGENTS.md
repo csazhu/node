@@ -39,7 +39,6 @@
 - 用户口述「0升1 1000 / 1升2 +50」是升级次数编号，与接口显示等级差一个起点偏移。
 - 会员预测按每日签到 100 经验（不计每月订阅 1000）；勇士每把约 105 分，且**必须计入**每日任务 `taskPoints`=300；场均时长取 recent 的 durationSec 均值。
 - 勇士表「是否是自己」默认勾选：起始等级置灰、按自己当前总积分起算；取消勾选则输入框置空由用户填，按整级边界起算；**升到等级默认 = 起始等级 +10**（仅当用户未手动填写时填充，自动刷新不覆盖已改值；显式取消勾选则清空两个等级框）。
-
 ## 6. 规则清单（自动维护）
 <!-- RULES:START -->
 - R001 [2026-11-11] `上下文` 每轮会话先读 AGENTS.md，按 §7 索引按需定位代码，不重复通读大文件，以节约 token 与上下文
@@ -108,6 +107,7 @@
 - R064 [2026-12-15] `界面` 战绩表交互与精简：近期/最佳战绩行右键「筛选此英雄」+表上方「重置查询」；K/D/A 表头改「杀/死/助」，去掉等级/补刀/金币/英雄伤害/承受伤害/塔杀列，新增是谁的列；表头上方隐藏「点击可排序」「全部英雄」提示条（功能保留）；每日/每月隐藏「点击可排序」「筛选」字样，排序/筛选功能保留
 - R065 [2026-12-15] `界面` 界面文案与布局：所有「是谁的」表头统一改「玩家」，近期/最佳战绩的玩家列紧跟时间列；概览矩阵表头、数据行与外层容器共用同一套列宽配置，保证每位成员的副文本（距下一级还差）落在对应列下；最新加点对比窗口按即时生效/逐级成长/特殊能力三类分组展示 26 项属性，属性名 11 号、数值 12 号加粗，绿色标满级或已激活
 - R066 [2026-12-16] `界面` 弹窗滚轮：主窗口用 root.bind_all 处理 <MouseWheel>，独立 Toplevel（如最新加点对比）必须把滚轮绑定在 Toplevel 层并在处理器返回 break；只绑 Canvas 时，鼠标停在属性 Label/Frame 上的滚轮会被 bindtags 的 all 层全局处理器吞掉，弹窗自身不滚动。每次滚动 3 行，与主窗口手感一致
+- R067 [2026-12-16] `界面` 加点对比排版紧凑：属性名最长 11 字、数值只有 0~8 个位数或「已激活」，属性名列固定 196px、每人数值列 112px；窗口宽度按实际人数动态计算（196 + 112×N + 76），不按固定 1120px 留白；说明文字独占第二行并限制 wraplength，滚动条用原生 tk.Scrollbar 显式深色，避免浅色槽破坏深色窗口
 <!-- RULES:END -->
 ## 7. 代码索引（按需定位，别通读）
 - 入口 `app.py`（约 174 行门面）：re-export 全部旧名称、`_FacadeModule` patch 广播（R052）、`main()`（启动后调 `App.start_version_check`）；PyInstaller 仍以它为入口（R053）。
@@ -116,7 +116,7 @@
 - `dota_stats/network.py`：`configure_proxy` / `_normalize_proxy` / `_env_proxy_settings` / `_config_proxy_settings` / `_proxy_host` / `_build_opener` / `_ProxyOpener`（保持 `_opener` 对象身份以便 R052 patch）/ `_opener` / `http_json` / `refresh_id_token` / `api_get` / `DataFetcher`（fetch_ranking/info/recent/history、derive_rows_days、build_profile、collect）/ `FetchCancelled` / `fetch_with_retry` / `RefreshController`。
 - `dota_stats/updater.py`：`version_tuple` / `is_newer` / `fetch_version_info` / `new_changelog_entries` / `download_file` / `build_update_bat` / `apply_update`；服务器清单 `version.json`（R012）。
 - `dota_stats/theme.py`：BG/PANEL/PANEL_SOFT/LINE/TEXT/MUTED/FAINT/ACCENT、S1~S5、FONT_UI/FONT_NUM、BTN_HOVER/PRESSED、BADGE_ALERT_* 等设计 token（口径见 §9）；`_divider`、`_display_width`、`_changelog_lines` / `_changelog_metrics` / `_render_changelog`。
-- `dota_stats/windows.py`：`ChangelogWindow`（`_arm_outside_close` / `_close_if_focus_left` 点击窗口外关闭，`App.btn_changelog` 是入口）/ `UpdateWindow` / `SyncWindow`（三人同步入口 + self「无需同步」+ set_busy / set_progress / set_done / set_error）/ `ImportWindow`（config.json + matches.db 两行导入与状态）/ `PropertyWindow`（`_reload` / `_configure_cols` / `_on_mousewheel`：26 项属性按三类分组、大字号、三人并排对比，滚轮绑 Toplevel 层并 break，R062/R063/R065/R066）。
+- `dota_stats/windows.py`：`ChangelogWindow`（`_arm_outside_close` / `_close_if_focus_left` 点击窗口外关闭，`App.btn_changelog` 是入口）/ `UpdateWindow` / `SyncWindow`（三人同步入口 + self「无需同步」+ set_busy / set_progress / set_done / set_error）/ `ImportWindow`（config.json + matches.db 两行导入与状态）/ `PropertyWindow`（`_reload` / `_configure_cols` / `_on_mousewheel`：26 项属性按三类分组、属性名列 196px / 每人 112px 按人数动态收窄，滚轮绑 Toplevel 层并 break，R062/R063/R065~R067）。
 - `dota_stats/identity.py`：`load` / `save` / `read_config` / `read_db_count` / `import_person`（identities.json 身份识别、文件校验、对局合并排重，R061）；`dota_stats/properties.py`：`PROPERTY_ROWS` / `PROPERTY_GROUPS` / `property_group` / `grouped_rows` / `level_map` / `display_level`（26 项属性、等级映射与三类分组，R063/R065）。
 - `App` 由 6 个 Mixin 组合，按功能定位：`ui_build.py`（`_build_ui`、版本徽章与表格构建、文本选择/滚轮、clam 状态映射、Notebook 统计表）、`ui_fetch.py`（`refresh` / `_begin_fetch` / `_poll_results` / `_finish*`、自动刷新开关持久化、刷新中旋转特效）、`ui_render.py`（概览卡、会员/勇士表、每日/每月统计、三态排序与过滤、滚动恢复）、`ui_version.py`（徽章状态、检查/更新队列、下载与重启）、`ui_sync.py`（`_show_sync_window` / `_start_full_sync` / `_poll_sync`）、`ui_people.py`（身份/导入/加点窗口与 `_update_who_options`，R061~R063）；`dota_stats/app_core.py` 定义 `App`（`__init__` 状态初始化、`_on_close`）。
 - `storage.py`（本地 SQLite 战绩库）：`init_db` / `upsert_matches`（唯一索引 + INSERT OR IGNORE 幂等）/ `fetch_matches` / `daily_stats` / `monthly_stats` / `stats_signature` / `get_meta` / `set_meta` / `indexes`（sync_meta 同时存放 UI 偏好 pref_auto_refresh，见 R005）；索引与库路径口径见 R046。

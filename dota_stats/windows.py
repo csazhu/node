@@ -479,8 +479,10 @@ class ImportWindow(tk.Toplevel):
 class PropertyWindow(tk.Toplevel):
     """三人最新加点对比：按类别分组、大字号，属性名固定、每人一列并排。"""
 
-    NAME_WIDTH = 280
-    PERSON_WIDTH = 230
+    # 属性名最长「攻击距离（仅远程英雄）」11 字，196px 足够；数值只有 0~8 的
+    # 个位数或「已激活」，112px 足够。列宽按内容收紧，窗口不再大片留白。
+    NAME_WIDTH = 196
+    PERSON_WIDTH = 112
 
     def __init__(self, master, app):
         super().__init__(master)
@@ -488,27 +490,31 @@ class PropertyWindow(tk.Toplevel):
         self.title("最新加点对比")
         self.configure(bg=BG)
         self.transient(master)
-        self.geometry("1120x780")
-        self.minsize(860, 520)
+        self.geometry("640x720")  # 具体宽度在 _reload 按实际人数收紧
+        self.minsize(340, 480)
 
         head = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S4, S5, S3))
         head.pack(fill="x")
-        tk.Frame(head, bg=ACCENT, width=3, height=22).pack(side="left", padx=(0, S2))
-        ttk.Label(head, text="最新加点对比", style="Head.TLabel").pack(side="left")
-        ttk.Button(head, text="刷新数据", style="Ghost.TButton",
+        title_row = ttk.Frame(head, style="Dark.TFrame")
+        title_row.pack(fill="x")
+        tk.Frame(title_row, bg=ACCENT, width=3, height=22).pack(side="left", padx=(0, S2))
+        ttk.Label(title_row, text="最新加点对比", style="Head.TLabel").pack(side="left")
+        ttk.Button(title_row, text="刷新数据", style="Ghost.TButton",
                    command=self._refresh).pack(side="right")
         ttk.Label(
             head,
-            text="数据取自各成员 info 接口的 properties；绿色 = 已满级（8 级）或已激活",
-            style="Muted.TLabel",
+            text="数据来源：各成员 info 接口；绿色 = 满级（8 级）或已激活",
+            style="Muted.TLabel", wraplength=300,
         ).pack(anchor="w", pady=(S2, 0))
 
         body = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S2, S5, S2))
         body.pack(fill="both", expand=True)
         self.canvas = tk.Canvas(body, bg=BG, highlightthickness=0)
         self.canvas.pack(side="left", fill="both", expand=True)
-        sb = ttk.Scrollbar(body, orient="vertical", command=self.canvas.yview,
-                           style="Dark.Vertical.TScrollbar")
+        # 原生 Scrollbar 显式指定深色：clam 主题的浅色槽在深色窗口里很突兀。
+        sb = tk.Scrollbar(body, orient="vertical", command=self.canvas.yview,
+                          bg=PANEL_SOFT, troughcolor=BG, activebackground=LINE,
+                          highlightthickness=0, width=10)
         sb.pack(side="right", fill="y")
         self.canvas.configure(yscrollcommand=sb.set)
         # 主窗口用 root.bind_all 处理滚轮，全局绑定位于 bindtags 的 "all" 层，
@@ -567,6 +573,10 @@ class PropertyWindow(tk.Toplevel):
             f"{p['name']}{'（自己）' if p['is_self'] else ''}" for p in people
         ]
         col_count = 1 + len(names)
+        # 窗口宽度 = 列宽之和 + 左右内边距 + 滚动条余量，避免窄列被拉伸或空白过多
+        self.geometry(
+            f"{self.NAME_WIDTH + self.PERSON_WIDTH * len(names) + 76}x720"
+        )
         self._configure_cols(self.content, col_count)
         row_idx = 0
         for group_name, rows in grouped_rows():
@@ -593,7 +603,7 @@ class PropertyWindow(tk.Toplevel):
             for j, name in enumerate(names, start=1):
                 tk.Label(head_row, text=name, bg=BG, fg=ACCENT,
                          font=(FONT_UI, 11, "bold"), anchor="center").grid(
-                    row=0, column=j, sticky="ew", padx=S2, pady=S1)
+                    row=0, column=j, sticky="ew", padx=2, pady=S1)
             row_idx += 1
 
             for n, item in enumerate(rows):
@@ -617,7 +627,7 @@ class PropertyWindow(tk.Toplevel):
                     fg = SUCCESS if filled else (FAINT if not level else TEXT)
                     cell = tk.Label(line, text=text, bg=bg, fg=fg,
                                     font=(FONT_UI, 12, "bold"), anchor="center")
-                    cell.grid(row=0, column=j, sticky="ew", padx=S2, pady=S2)
+                    cell.grid(row=0, column=j, sticky="ew", padx=2, pady=S2)
                     values.append(cell)
                 self.property_rows.append({
                     "key": key, "label": label, "group": group_name,
