@@ -75,3 +75,39 @@ def level_from_exp(total, step, base):
     while lv < 100000 and level_cum(lv + 1, step, base) <= total:
         lv += 1
     return lv
+
+
+# ================= 个人等级 / 周年庆签到 =================
+def total_level(season_level, member_level):
+    """个人等级 = 勇士等级 + 会员等级；任一项缺失则视为未知（返回 None）。"""
+    if season_level is None or member_level is None:
+        return None
+    try:
+        return int(season_level) + int(member_level)
+    except (TypeError, ValueError):
+        return None
+
+
+# 签到板上算作「积分」的奖励类型；memberDays / resetVoucher 是道具，不计入合计
+CHECKIN_POINT_TYPES = ("season", "member")
+
+
+def checkin_summary(board):
+    """周年庆签到板（checkInBoard）→ (本期已签到积分合计, 今日是否已签到)。
+
+    flips 是本期（当前自然月）逐日翻出的奖励：type=season/member 的 amount 是
+    积分，prize 里是会员天数 / 重置券等非积分奖励，不参与相加。板子缺失或字段
+    残缺时返回 (None, None)，由界面显示占位符而不是 0。
+    """
+    if not isinstance(board, dict):
+        return None, None
+    points = 0
+    for flip in board.get("flips") or []:
+        if not isinstance(flip, dict) or flip.get("type") not in CHECKIN_POINT_TYPES:
+            continue
+        try:
+            points += int(flip.get("amount") or 0)
+        except (TypeError, ValueError):
+            continue
+    checked = board.get("checkedToday")
+    return points, (bool(checked) if checked is not None else None)

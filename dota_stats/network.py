@@ -7,7 +7,7 @@ import urllib.request
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 from .config import API_BASE, API_TIMEOUT, AUTO_REFRESH_INTERVAL_MS, FETCH_MAX_ATTEMPTS, FETCH_RETRY_INTERVAL_S, TOKEN_CACHE_TTL, TOKEN_TIMEOUT, TOKEN_URL
-from .domain import fmt_duration, get_game_date, local_time_str
+from .domain import checkin_summary, fmt_duration, get_game_date, local_time_str, total_level
 
 
 # ================= HTTP 代理 =================
@@ -189,11 +189,15 @@ class DataFetcher:
                       timeout=self.api_timeout)
 
     def fetch_info(self):
-        """会员 / 赛季资料：同时取属性加点（properties）供「最新加点」窗口。"""
+        """会员 / 赛季资料：同时取属性加点与周年庆签到板。
+
+        properties 供「最新加点」窗口；checkInBoard 供概览卡的签到积分与
+        「今日未签到」提醒（两者都挂在这个接口的 include 上，无需额外请求）。
+        """
         token = self._get_token()
         return api_get(
             token,
-            API_BASE + f"/api/player/{self.cfg['userId']}/info?include=member,property",
+            API_BASE + f"/api/player/{self.cfg['userId']}/info?include=member,property,checkInBoard",
             timeout=self.api_timeout,
         )
 
@@ -293,20 +297,31 @@ class DataFetcher:
         """把排行榜 + 会员/赛季资料原始响应聚合为 profile 字段（供 collect 兜底用）。"""
         info = info or {}
         ranking = ranking or {}
+        season_level = info.get("seasonLevel")
+        member_level = info.get("memberLevel")
+        if isinstance(info.get("checkInBoard"), dict):
+            points, checked = checkin_summary(info["checkInBoard"])
+        else:
+            # 传入的已是聚合后的 profile：沿用其中的签到字段，别算成 0
+            points, checked = info.get("checkinPoints"), info.get("checkinToday")
         return {
             "rank": ranking.get("rank", "-"),
-            "seasonLevel": info.get("seasonLevel"),
+            "seasonLevel": season_level,
             "seasonNeed": (
                 (info.get("seasonNextLevelPoint") or 0) - (info.get("seasonCurrrentLevelPoint") or 0)
-                if info.get("seasonLevel") is not None
+                if season_level is not None
                 else None
             ),
-            "memberLevel": info.get("memberLevel"),
+            "memberLevel": member_level,
             "memberNeed": (
                 (info.get("memberNextLevelPoint") or 0) - (info.get("memberCurrentLevelPoint") or 0)
-                if info.get("memberLevel") is not None
+                if member_level is not None
                 else None
             ),
+            # 个人等级 = 勇士等级 + 会员等级；周年庆签到积分与今日签到状态
+            "totalLevel": total_level(season_level, member_level),
+            "checkinPoints": points,
+            "checkinToday": checked,
             "matchCount": info.get("matchCount"),
             "winCount": info.get("winCount"),
             # 等级预测 / 勇士计算用原始经验值

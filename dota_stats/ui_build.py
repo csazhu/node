@@ -34,6 +34,9 @@ class UIBuildMixin:
         # 概览卡「距下一级还差 X」中的数值：放大并改用唯一强调色，形成关键焦点
         style.configure("CardSubNum.TLabel", background=PANEL, foreground=ACCENT,
                         font=(FONT_NUM, 14, "bold"))
+        # 未签到提醒：琥珀黄加粗小字，比副行灰字醒目但不用报错红（不是故障）
+        style.configure("CardWarn.TLabel", background=PANEL, foreground=ACCENT,
+                        font=(FONT_UI, 9, "bold"))
         style.configure("Section.TLabel", background=BG, foreground=MUTED, font=(FONT_UI, 10, "bold"))
         style.configure("DayHead.TLabel", background=PANEL_SOFT, foreground=MUTED, font=(FONT_UI, 9, "bold"))
         style.configure("DayCell.TLabel", background=PANEL, foreground=TEXT, font=(FONT_NUM, 11))
@@ -190,7 +193,8 @@ class UIBuildMixin:
             self.root, bg=PANEL, highlightbackground=LINE, highlightthickness=1
         )
         self.cards_frame.pack(fill="x", padx=S5, pady=(S3, S3))
-        self.cards_widths = (120, 110, 205, 205, 120, 120)
+        # 排名列放「签到积分」副行 + 未签到黄字提示，比其它列宽一些
+        self.cards_widths = (140, 215, 205, 205, 120, 120)
         self.cards_headers = ("成员", "排名", "勇士等级", "会员等级", "总场次", "胜率")
         head = tk.Frame(self.cards_frame, bg=PANEL_SOFT)
         head.grid(row=0, column=0, columnspan=6, sticky="ew")
@@ -593,7 +597,11 @@ class UIBuildMixin:
         self.best_tree.bind("<Button-3>", lambda e, k="best": self._show_tree_menu(e, k))
 
     def _build_overview_rows(self):
-        """按当前身份数重建概览矩阵骨架（导入新成员后调用）。"""
+        """按当前身份数重建概览矩阵骨架（导入新成员后调用）。
+
+        每格是「主值 + 副行」：成员格副行显示个人等级（勇士+会员），排名格副行
+        显示周年庆签到积分，并在今日未签到时补一句黄字提醒。
+        """
         for cells in getattr(self, "_card_slots", []):
             cells[0][0].master.master.destroy()
         self._card_slots = []
@@ -612,9 +620,19 @@ class UIBuildMixin:
                          height=2, width=28).pack(anchor="w", pady=(0, S1))
                 lbl = ttk.Label(cell, text="—", style="SoftResult.TLabel")
                 lbl.pack(anchor="w")
-                sub = ttk.Label(cell, text=" ", style="CardSub.TLabel")
-                sub.pack(anchor="w", pady=(S1, 0))
-                cells.append((lbl, sub))
+                if i == 1:
+                    # 排名副行：签到积分（中性色）+ 未签到提醒（黄字，两个 Label 并排）
+                    sub_row = tk.Frame(cell, bg=PANEL)
+                    sub_row.pack(anchor="w", pady=(S1, 0))
+                    pts = ttk.Label(sub_row, text=" ", style="CardSub.TLabel")
+                    pts.pack(side="left")
+                    warn = ttk.Label(sub_row, text="", style="CardWarn.TLabel")
+                    warn.pack(side="left", padx=(S1, 0))
+                    cells.append((lbl, pts, warn))
+                else:
+                    sub = ttk.Label(cell, text=" ", style="CardSub.TLabel")
+                    sub.pack(anchor="w", pady=(S1, 0))
+                    cells.append((lbl, sub))
             self._card_slots.append(cells)
         self._render_cards(force=True)
 

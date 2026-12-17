@@ -6,6 +6,7 @@ import threading
 import storage
 from datetime import datetime
 from .config import FETCH_MAX_ATTEMPTS, FETCH_RETRY_INTERVAL_S, FETCH_SPIN_MS, PREF_AUTO_REFRESH
+from .domain import checkin_summary, total_level
 from .network import FetchCancelled, fetch_with_retry
 
 
@@ -258,18 +259,33 @@ class UIFetchMixin:
                 self._round["changed"] = True
 
     def _info_fields(self, info):
-        """从会员/赛季资料原始响应抽取需要展示与计算的字段（与接口字段一一对应）。"""
+        """从会员/赛季资料原始响应抽取需要展示与计算的字段（与接口字段一一对应）。
+
+        info 通常是接口原始响应（带 checkInBoard）；render / collect 兜底路径传入
+        的已是聚合后的 profile 字段，此时没有 checkInBoard，直接沿用其中的
+        签到积分与签到状态，避免把真实积分误算成 0。
+        """
+        season_level = info.get("seasonLevel")
+        member_level = info.get("memberLevel")
+        if isinstance(info.get("checkInBoard"), dict):
+            points, checked = checkin_summary(info["checkInBoard"])
+        else:
+            points, checked = info.get("checkinPoints"), info.get("checkinToday")
         return {
-            "seasonLevel": info.get("seasonLevel"),
+            "seasonLevel": season_level,
             "seasonNeed": (
                 (info.get("seasonNextLevelPoint") or 0) - (info.get("seasonCurrrentLevelPoint") or 0)
-                if info.get("seasonLevel") is not None else None
+                if season_level is not None else None
             ),
-            "memberLevel": info.get("memberLevel"),
+            "memberLevel": member_level,
             "memberNeed": (
                 (info.get("memberNextLevelPoint") or 0) - (info.get("memberCurrentLevelPoint") or 0)
-                if info.get("memberLevel") is not None else None
+                if member_level is not None else None
             ),
+            # 个人等级 = 勇士 + 会员；周年庆签到积分与今日签到状态
+            "totalLevel": total_level(season_level, member_level),
+            "checkinPoints": points,
+            "checkinToday": checked,
             "matchCount": info.get("matchCount"),
             "winCount": info.get("winCount"),
             "memberPointTotal": info.get("memberPointTotal") or 0,

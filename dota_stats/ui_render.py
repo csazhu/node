@@ -425,10 +425,15 @@ class UIRenderMixin:
 
     # ---------- 区块渲染：概览卡片（排行榜/赛季/会员/总场次） ----------
     def _render_cards(self, force=False):
-        """多人概览矩阵：每人一行，六个关键值同屏可见，数据未变不重绘。"""
+        """多人概览矩阵：每人一行，六个关键值同屏可见，数据未变不重绘。
+
+        副行：成员格显示个人等级（勇士 + 会员），排名格显示周年庆签到积分，
+        今日未签到时在其后补一句黄字提醒。
+        """
         sig = tuple(
             (uid, p.get("rank"), p.get("seasonLevel"), p.get("seasonNeed"),
-             p.get("memberLevel"), p.get("memberNeed"),
+             p.get("memberLevel"), p.get("memberNeed"), p.get("totalLevel"),
+             p.get("checkinPoints"), p.get("checkinToday"),
              p.get("matchCount"), p.get("winCount"))
             for uid, p in self.profiles.items()
         )
@@ -441,12 +446,19 @@ class UIRenderMixin:
                 break
             p = self.profiles.get(person["uid"], {})
             cells = self._card_slots[i]
-            # 0 成员
+            # 0 成员 + 个人等级（勇士 + 会员）
             cells[0][0].config(text=person["name"] + ("（自己）" if person["is_self"] else ""))
-            cells[0][1].config(text=EMPTY)
-            # 1 排名
+            total = p.get("totalLevel")
+            cells[0][1].config(text=f"等级 {total}" if total is not None else EMPTY)
+            # 1 排名 + 周年庆签到积分（今日未签到时黄字提醒）
             cells[1][0].config(text=f"{p.get('rank', '-')} 名")
-            cells[1][1].config(text=EMPTY)
+            pts = p.get("checkinPoints")
+            if pts is None:
+                cells[1][1].config(text=EMPTY)
+                cells[1][2].config(text="")
+            else:
+                cells[1][1].config(text=f"签到积分 {pts:,}")
+                cells[1][2].config(text="今日未签到" if p.get("checkinToday") is False else "")
             # 2 勇士等级 + 距下一级
             if p.get("seasonLevel") is not None:
                 cells[2][0].config(text=f"{p['seasonLevel']} 级")

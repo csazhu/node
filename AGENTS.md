@@ -102,17 +102,18 @@
 - R060 [2026-11-13] `单一数据源` 本地 SQLite 为唯一数据源：所有接口（排行榜 / 会员赛季资料 / 近期战绩 / 版本号）的取数线程一律异步写入 api_snapshots（整包 JSON，storage.save_snapshot 按 payload 比变更）或 matches 表，子线程只回 __db_written__ 信号（含 changed / inserted 标记）不把大对象带回主线程；界面只读库——启动 _load_from_db 回填快照与战绩、主动/被动刷新均走 _refresh_from_db()，仅当 changed / inserted > 0 才重绘对应区块，做到「改一次库再决定是否更新界面」，无变更不重建表格、不闪烁；recent 写库后按 inserted 决定是否从库重渲染，ranking/info/version 按 changed 决定是否从库读快照重绘；每日/每月统计表头点击三态循环排序（第一下从大到小 ▼ → 从小到大 ▲ → 恢复原始 DESC 日期/月序，换列同样从降序开始），按原始数值排序（日期/月份用 YYYY-MM-DD / YYYY-MM 文本字典序即时间序、场次/积分/效率取数值、总耗时取 storage 新增的数值 sec 秒而非 "2时3分" 展示串避免字典序错排），排序状态跨表头筛选与自动刷新保持，当前排序列表头带 ▲/▼ 且提示条「点击可排序」变为「排序：列 ▲/▼」高亮；注意与近期战绩/最佳战绩相反——那两者第一下从小到大（升序 ▲）、换列从升序开始（R011/R055）
 - R061 [2026-12-15] `多人` 多人身份：identities.json（本地库同目录、含密钥不入库）保存自己+已导入伙伴的 uid/refreshToken/导入状态；同步窗口三个伙伴按钮各自导入 config.json 与 matches.db，确认后才写库，按 (uid, endedAt) 唯一键合并排重，可重复导入；导入的 uid 等于本机自己时把该名字认作自己并显示无需同步
 - R062 [2026-12-15] `多人` 取数/界面按身份分桶：每轮对每位已导入身份各起排行榜/会员赛季资料/近期战绩 3 线程（N 人即 3N），快照按 uid 存 api_snapshots、对局按 uid 存 matches；概览矩阵每人一行同屏展示排名/勇士等级与缺口/会员等级与缺口/总场次/胜率；每日每月统计与近期/最佳战绩都加「是谁的」列和「谁」筛选，默认只看自己；顶栏「加点」窗口把 info.properties 按 26 项属性并排展示三人最新等级
-- R063 [2026-12-15] `接口` 加点数据源：会员/赛季资料接口固定请求 /info?include=member,property，properties 为 [{name,level}] 且只列 level>0；属性顺序/中文名按网站 web/config/properties.ts 与 messages/zh.json 的 26 项，满级 8；自我信息快照仍复用 info，不影响原字段
+- R063 [2026-12-15] `接口` 加点数据源：会员/赛季资料接口固定请求 /info?include=member,property,checkInBoard（签到板同一请求带回，见 R069），properties 为 [{name,level}] 且只列 level>0；属性顺序/中文名按网站 web/config/properties.ts 与 messages/zh.json 的 26 项，满级 8；自我信息快照仍复用 info，不影响原字段
 - R064 [2026-12-15] `界面` 战绩表交互与精简：近期/最佳战绩行右键「筛选此英雄」+表上方「重置查询」；K/D/A 表头改「杀/死/助」，去掉等级/补刀/金币/英雄伤害/承受伤害/塔杀列，新增是谁的列；表头上方隐藏「点击可排序」「全部英雄」提示条（功能保留）；每日/每月隐藏「点击可排序」「筛选」字样，排序/筛选功能保留
 - R065 [2026-12-15] `界面` 界面文案与布局：所有「是谁的」表头统一改「玩家」，近期/最佳战绩的玩家列紧跟时间列；概览矩阵表头、数据行与外层容器共用同一套列宽配置，保证每位成员的副文本（距下一级还差）落在对应列下；最新加点对比窗口按即时生效/逐级成长/特殊能力三类分组展示 26 项属性，属性名 11 号、数值 12 号加粗，绿色标满级或已激活
 - R066 [2026-12-16] `界面` 弹窗滚轮：主窗口用 root.bind_all 处理 <MouseWheel>，独立 Toplevel（如最新加点对比）必须把滚轮绑定在 Toplevel 层并在处理器返回 break；只绑 Canvas 时，鼠标停在属性 Label/Frame 上的滚轮会被 bindtags 的 all 层全局处理器吞掉，弹窗自身不滚动。每次滚动 3 行，与主窗口手感一致
 - R067 [2026-12-16] `界面` 加点对比排版紧凑：属性名最长 11 字、数值 0~8 或「已激活」，属性名列 196px、每人数值列 112px，宽度按人数动态（196+112×N+76）不留白；说明文字独占第二行限 wraplength，滚动条用原生 tk.Scrollbar 显式深色；_place_on_master 取主窗口 winfo_height 等高、winfo_rootx+(宽差)//2 居中、顶部对齐，取值 1 退回 req 尺寸；满级 8 统一 theme.FULL 亮金字+FULL_BG 深金底+13 号加粗、三人同色，未满级沿用斑马纹
 - R068 [2026-12-17] `数据` 对局库导入归属：源 matches.db 可能已被导入过伙伴、含多个 uid（A 导入 B 后 A 库同时有 A、B），import_matches_from_db 必须按源行原始 user_id 分组各归各，禁止整库重键到本次 config 的 uid，否则 B 的对局会被算成 A 导致场次/积分翻倍；老库无 user_id 列才回退到传入 uid；并按 endedAt 纠正旧版本错写到本次 uid 名下的他人对局，重新导入即自愈
+- R069 [2026-12-17] `界面` 概览卡新增两行：成员格副行显示「等级 N」= 勇士等级 + 会员等级（domain.total_level，任一项缺失显示空白）；排名格副行显示「签到积分 N」= 周年庆签到板本期 flips 里 type 为 season/member 的 amount 合计（domain.checkin_summary，memberDays/resetVoucher 等道具不计），checkedToday 为 false 时其后补黄字「今日未签到」（CardWarn.TLabel 琥珀加粗小字）。签到数据与属性加点共用同一请求 /info?include=member,property,checkInBoard，不额外增加接口；聚合后的 profile 兜底路径无 checkInBoard 时必须沿用其 checkinPoints/checkinToday，不能算成 0
 <!-- RULES:END -->
 ## 7. 代码索引（按需定位，别通读）
 - 入口 `app.py`（约 174 行门面）：re-export 全部旧名称、`_FacadeModule` patch 广播（R052）、`main()`（启动后调 `App.start_version_check`）；PyInstaller 仍以它为入口（R053）。
 - `dota_stats/config.py`：APP_DIR、API/Firebase/token/超时/重试/自动刷新/版本常量、`UA`、`APP_VERSION`、`CHANGELOG`、`load_json`。
-- `dota_stats/domain.py`：`get_game_date` / `local_time_str` / `fmt_duration` / `_difficulty_sort_key` / `SORT_KEYS` / MEMBER_*、WARRIOR_* / `level_need` / `level_cum` / `level_from_exp`（§5 公式）。
+- `dota_stats/domain.py`：`get_game_date` / `local_time_str` / `fmt_duration` / `_difficulty_sort_key` / `SORT_KEYS` / MEMBER_*、WARRIOR_* / `level_need` / `level_cum` / `level_from_exp`（§5 公式）/ `total_level`（勇士+会员等级）/ `checkin_summary`（签到板积分与今日是否已签到，R069）。
 - `dota_stats/network.py`：`configure_proxy` / `_normalize_proxy` / `_env_proxy_settings` / `_config_proxy_settings` / `_proxy_host` / `_build_opener` / `_ProxyOpener`（保持 `_opener` 对象身份以便 R052 patch）/ `_opener` / `http_json` / `refresh_id_token` / `api_get` / `DataFetcher`（fetch_ranking/info/recent/history、derive_rows_days、build_profile、collect）/ `FetchCancelled` / `fetch_with_retry` / `RefreshController`。
 - `dota_stats/updater.py`：`version_tuple` / `is_newer` / `fetch_version_info` / `new_changelog_entries` / `download_file` / `build_update_bat` / `apply_update`；服务器清单 `version.json`（R012）。
 - `dota_stats/theme.py`：BG/PANEL/PANEL_SOFT/LINE/TEXT/MUTED/FAINT/ACCENT、S1~S5、FONT_UI/FONT_NUM、BTN_HOVER/PRESSED、FULL/FULL_BG（满级高亮）、BADGE_ALERT_* 等设计 token（口径见 §9）；`_divider`、`_display_width`、`_changelog_lines` / `_changelog_metrics` / `_render_changelog`。
@@ -122,8 +123,7 @@
 - `storage.py`（本地 SQLite 战绩库）：`init_db` / `upsert_matches`（唯一索引 + INSERT OR IGNORE 幂等）/ `fetch_matches` / `daily_stats` / `monthly_stats` / `stats_signature` / `get_meta` / `set_meta` / `indexes`（sync_meta 同时存放 UI 偏好 pref_auto_refresh，见 R005）；索引与库路径口径见 R046。
 - `tests/test_app.py`（等级/重试/调度/GUI 冒烟）、`test_ui.py`（排序、无感知刷新、手动刷新、开关持久化）、`test_version.py`（版本检查/下载/弹窗）、`test_storage.py`（SQLite 幂等）、`test_sync.py`（同步与读库渲染）、`test_people.py`（多人身份导入/排重/加点窗口/右键筛选，R061~R064）、`test_structure.py`（门面兼容契约回归，R052）、`test_proxy.py`（config 代理与 opener 重建）、`test_rules.py`（规则脚本）；`tools/rule.py` 维护 §6 规则清单。
 ## 8. 用户偏好
-- 迭代方式：给出口径 + 排版要求，直接改代码并重打包 exe；细节（高度、默认值）由助手把控。密钥文件（config.json、node.rar）只放本地、不提交，仓库按公开口径维护。
-- 更新提示不要主动弹窗打扰；用右上角红点等显眼标记引导手动点击（2026-11-12）。
+- 迭代方式：给出口径 + 排版要求，直接改代码并重打包 exe；细节（高度、默认值）由助手把控。密钥文件（config.json、node.rar）只放本地、不提交，仓库按公开口径维护；更新提示不要主动弹窗打扰，用右上角红点等显眼标记引导手动点击（2026-11-12）。
 ## 9. 设计上下文（UI 设计系统技能）
 - 用户与场景：Dota 10v10AI 玩家本人，桌面端长时间挂机查看；关注排名、等级进度、近期战绩明细，5 秒自动刷新时不能打断阅读。
 - 品牌调性与审美方向：冷静、精确、专业，电竞数据终端感，不卖萌、不堆装饰；深色暖墨中性面 + 单一琥珀强调色，编辑式排版、数字优先、留白与细线建立层级。反参考：GitHub 默认蓝灰深色、AI 味青蓝发光渐变、万物皆卡片。
