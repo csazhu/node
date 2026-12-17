@@ -29,7 +29,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.2.2"
+APP_VERSION = "1.2.3"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -43,6 +43,12 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.2.3", "date": "2026-12-17", "items": [
+        "概览区成员名下新增「等级」，数值为勇士等级 + 会员等级",
+        "概览区排名下方新增「签到积分」：第 6 周年庆签到板本期已领积分合计（只算积分，会员天数与重置券不计）",
+        "当天还没签到时，签到积分后显示黄字「今日未签到」提醒，签到后自动消失",
+        "签到板与属性加点共用同一次请求，不额外增加接口请求次数",
+    ]},
     {"version": "1.2.2", "date": "2026-12-17", "items": [
         "修复多 uid 对局库导入归属错乱：源库含多个玩家的对局时按源行 user_id 各归各，不再整库重键到本次导入者名下，避免场次 / 积分翻倍",
         "导入时按 endedAt 纠正旧版本错写到自己名下的他人对局，重新导入一次即可自愈存量数据",
