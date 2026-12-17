@@ -118,24 +118,61 @@ def upsert_matches(db_path, user_id, matches, tz_offset=8, start_hour=8):
 def import_matches_from_db(src_path, dst_path, user_id, tz_offset=8, start_hour=8):
     """从另一个 matches.db 合并对局到本库，按 (user_id, endedAt) 排重。
 
-    源文件只读、不改；其 user_id 可能是对方自己的编号，统一重键为目标 uid。
+    源库可能已被导入过伙伴资料、含多个 uid（如猪猪库里同时有猪猪和归海）。
+    必须按源行原始 user_id 各归各，不能把整库重键到本次 config 的 uid，
+    否则别人的对局会被算到当前人名下（场次/积分翻倍）。老库无 user_id 列时
+    回退到传入 uid。源文件只读、不改。
+
+    同时纠正历史错账：若某些 endedAt 在源库明确属于他人 uid，却已被旧版本
+    错误写到本次 uid 名下，则把这些错行移除，避免重复导入后仍然翻倍。
     返回真正新增的场数（重复导入返回 0）。
     """
     with connect(src_path) as src:
-        rows = src.execute("SELECT raw_json, ended_at FROM matches").fetchall()
-    matches = []
-    for raw, ended in rows:
+        cols = {r[1] for r in src.execute("PRAGMA table_info(matches)")}
+        has_uid = "user_id" in cols
+        if has_uid:
+            rows = src.execute(
+                "SELECT user_id, raw_json, ended_at FROM matches").fetchall()
+        else:
+            rows = [(None, raw, ended) for raw, ended in
+                    src.execute("SELECT raw_json, ended_at FROM matches").fetchall()]
+
+    # 先按源库真实归属分组；ended_at -> 源库 uid 用于纠正历史错账
+    groups = {}
+    ended_owner = {}
+    for src_uid, raw, ended in rows:
         try:
             m = json.loads(raw)
         except (TypeError, ValueError):
             continue
         if not isinstance(m, dict):
             continue
+        real_uid = str(src_uid) if has_uid and src_uid else str(user_id)
         if not m.get("endedAt") and ended:
             m["endedAt"] = ended
-        if m.get("endedAt"):
-            matches.append(m)
-    return upsert_matches(dst_path, user_id, matches, tz_offset, start_hour)
+        ended_at = m.get("endedAt")
+        if not ended_at:
+            continue
+        groups.setdefault(real_uid, []).append(m)
+        ended_owner[str(ended_at)] = real_uid
+
+    inserted = 0
+    for uid, matches in groups.items():
+        inserted += upsert_matches(dst_path, uid, matches, tz_offset, start_hour)
+
+    # 纠正旧版本把这批 endedAt 全重键到本次 uid 的错账：目标库里这些
+    # endedAt 明确属于别人，却挂在本次 uid 名下，删掉避免重复计入。
+    # 只处理本次导入涉及的 uid，不动无关数据。
+    misowned = [e for e, owner in ended_owner.items()
+                if owner != str(user_id)]
+    if misowned:
+        with connect(dst_path) as conn:
+            for ended_at in misowned:
+                conn.execute(
+                    "DELETE FROM matches WHERE user_id=? AND ended_at=?",
+                    (str(user_id), ended_at),
+                )
+    return inserted
 
 
 def count_matches(db_path, user_id):

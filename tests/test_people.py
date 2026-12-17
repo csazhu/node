@@ -70,6 +70,47 @@ class TestIdentityLogic(unittest.TestCase):
         self.assertEqual(len(back), 1)
         self.assertEqual(back[0]["name"], "猪猪")
 
+    def test_import_multi_uid_db_keeps_each_owner(self):
+        """源库含多人对局时按原始 uid 各归各，不能全算到本次 config 名下。"""
+        folder = os.path.join(self.tmp, "mixed")
+        os.makedirs(folder, exist_ok=True)
+        cfg_file = os.path.join(folder, "config.json")
+        with open(cfg_file, "w", encoding="utf-8") as f:
+            json.dump({"userId": "111", "refreshToken": "RT"}, f)
+        # 模拟猪猪库：111 是猪猪自己，222 是猪猪导入的归海
+        mixed = os.path.join(folder, "mixed.db")
+        storage.init_db(mixed)
+        storage.upsert_matches(mixed, "111", [
+            raw("2026-11-01T12:00:00.000Z"), raw("2026-11-02T12:00:00.000Z")])
+        storage.upsert_matches(mixed, "222", [raw("2026-11-03T12:00:00.000Z")])
+        people = identity.load(CFG, self.tmp)
+        _, msg = identity.import_person(people, self.tmp, self.db,
+                                        8, 8, "猪猪", cfg_file, mixed)
+        # 归海那场必须仍归 222，绝不能变成猪猪的
+        self.assertEqual(storage.count_matches(self.db, "111"), 2)
+        self.assertEqual(storage.count_matches(self.db, "222"), 1)
+
+    def test_import_repairs_wrongly_keyed_rows_from_previous_bug(self):
+        """历史被错误重键到 111 名下的归海对局，重新导入应被纠正回 222。"""
+        folder = os.path.join(self.tmp, "repair")
+        os.makedirs(folder, exist_ok=True)
+        cfg_file = os.path.join(folder, "config.json")
+        with open(cfg_file, "w", encoding="utf-8") as f:
+            json.dump({"userId": "111", "refreshToken": "RT"}, f)
+        # 源库：猪猪 1 场、归海 1 场
+        mixed = os.path.join(folder, "mixed.db")
+        storage.init_db(mixed)
+        storage.upsert_matches(mixed, "111", [raw("2026-11-01T12:00:00.000Z")])
+        storage.upsert_matches(mixed, "222", [raw("2026-11-03T12:00:00.000Z")])
+        # 目标库现状（旧 bug 产物）：归海那场被错写成 111
+        storage.upsert_matches(self.db, "111", [
+            raw("2026-11-01T12:00:00.000Z"), raw("2026-11-03T12:00:00.000Z")])
+        people = identity.load(CFG, self.tmp)
+        identity.import_person(people, self.tmp, self.db,
+                               8, 8, "猪猪", cfg_file, mixed)
+        self.assertEqual(storage.count_matches(self.db, "111"), 1)
+        self.assertEqual(storage.count_matches(self.db, "222"), 1)
+
     def test_invalid_files_are_rejected(self):
         bad = os.path.join(self.tmp, "bad.json")
         with open(bad, "w", encoding="utf-8") as f:
