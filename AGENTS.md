@@ -109,6 +109,7 @@
 - R067 [2026-12-16] `界面` 加点对比排版紧凑：属性名最长 11 字、数值 0~8 或「已激活」，属性名列 196px、每人数值列 112px，宽度按人数动态（196+112×N+76）不留白；说明文字独占第二行限 wraplength，滚动条用原生 tk.Scrollbar 显式深色；_place_on_master 取主窗口 winfo_height 等高、winfo_rootx+(宽差)//2 居中、顶部对齐，取值 1 退回 req 尺寸；满级 8 统一 theme.FULL 亮金字+FULL_BG 深金底+13 号加粗、三人同色，未满级沿用斑马纹
 - R068 [2026-12-17] `数据` 对局库导入归属：源 matches.db 可能已被导入过伙伴、含多个 uid（A 导入 B 后 A 库同时有 A、B），import_matches_from_db 必须按源行原始 user_id 分组各归各，禁止整库重键到本次 config 的 uid，否则 B 的对局会被算成 A 导致场次/积分翻倍；老库无 user_id 列才回退到传入 uid；并按 endedAt 纠正旧版本错写到本次 uid 名下的他人对局，重新导入即自愈
 - R069 [2026-12-17] `界面` 概览卡新增两行：成员格副行显示「等级 N」= 勇士等级 + 会员等级（domain.total_level，任一项缺失显示空白）；排名格副行显示「签到积分 N」= 周年庆签到板本期 flips 里 type 为 season/member 的 amount 合计（domain.checkin_summary，memberDays/resetVoucher 等道具不计），checkedToday 为 false 时其后补黄字「今日未签到」（CardWarn.TLabel 琥珀加粗小字）。签到数据与属性加点共用同一请求 /info?include=member,property,checkInBoard，不额外增加接口；聚合后的 profile 兜底路径无 checkInBoard 时必须沿用其 checkinPoints/checkinToday，不能算成 0
+- R070 [2026-12-17] `发版API` 发版上传 Release 附件必须用 curl（--data-binary @dota-stats.exe 一次 POST 到 uploads.github.com/.../assets?name=...，走 18080 代理约 8 秒）；用 Python urllib 传大附件会在代理处报 ssl.SSLEOFError EOF in violation of protocol，且失败后需先查 assets 列表确认没有重复/半成品附件再重传
 <!-- RULES:END -->
 ## 7. 代码索引（按需定位，别通读）
 - 入口 `app.py`（约 174 行门面）：re-export 全部旧名称、`_FacadeModule` patch 广播（R052）、`main()`（启动后调 `App.start_version_check`）；PyInstaller 仍以它为入口（R053）。
@@ -125,6 +126,5 @@
 ## 8. 用户偏好
 - 迭代方式：给出口径 + 排版要求，直接改代码并重打包 exe；细节（高度、默认值）由助手把控。密钥文件（config.json、node.rar）只放本地、不提交，仓库按公开口径维护；更新提示不要主动弹窗打扰，用右上角红点等显眼标记引导手动点击（2026-11-12）。
 ## 9. 设计上下文（UI 设计系统技能）
-- 用户与场景：Dota 10v10AI 玩家本人，桌面端长时间挂机查看；关注排名、等级进度、近期战绩明细，5 秒自动刷新时不能打断阅读。
-- 品牌调性与审美方向：冷静、精确、专业，电竞数据终端感，不卖萌、不堆装饰；深色暖墨中性面 + 单一琥珀强调色，编辑式排版、数字优先、留白与细线建立层级。反参考：GitHub 默认蓝灰深色、AI 味青蓝发光渐变、万物皆卡片。
+- 用户与场景：Dota 10v10AI 玩家本人，桌面端长时间挂机查看；关注排名、等级进度、近期战绩明细，5 秒自动刷新时不能打断阅读。品牌调性：冷静、精确、专业，电竞数据终端感；深色暖墨中性面 + 单一琥珀强调色，数字优先、细线分层。反参考：GitHub 默认蓝灰深色、AI 味青蓝发光渐变、万物皆卡片。
 - 设计原则：① 一个视觉焦点（首卡琥珀短线 + 刷新主按钮）② 层级靠亮度与字号，不靠阴影/渐变 ③ 组件状态完整且深色下可读（WCAG AA）④ 数据密度优先、间距遵循 8pt 网格 ⑤ 强调色占 10% 以内。
