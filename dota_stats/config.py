@@ -29,7 +29,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.2.2"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -43,6 +43,10 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.2.2", "date": "2026-12-17", "items": [
+        "修复多 uid 对局库导入归属错乱：源库含多个玩家的对局时按源行 user_id 各归各，不再整库重键到本次导入者名下，避免场次 / 积分翻倍",
+        "导入时按 endedAt 纠正旧版本错写到自己名下的他人对局，重新导入一次即可自愈存量数据",
+    ]},
     {"version": "1.2.1", "date": "2026-12-16", "items": [
         "升级为多人面板：可在同一客户端查看自己 + 已导入伙伴的资料，概览区每人一行同屏展示排名、勇士等级及缺口、会员等级及缺口、总场次、胜率",
         "同步窗口新增猪猪 / 归海碧空 / Sniper 三个入口：各自导入 config.json 与 matches.db，确认后按 (uid, endedAt) 合并进本地战绩库并自动排重，可重复导入",

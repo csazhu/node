@@ -1,8 +1,16 @@
 {
-  "version": "1.2.1",
+  "version": "1.2.2",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.2.2",
+      "date": "2026-12-17",
+      "items": [
+        "修复多 uid 对局库导入归属错乱：源库含多个玩家的对局时按源行 user_id 各归各，不再整库重键到本次导入者名下，避免场次 / 积分翻倍",
+        "导入时按 endedAt 纠正旧版本错写到自己名下的他人对局，重新导入一次即可自愈存量数据"
+      ]
+    },
     {
       "version": "1.2.1",
       "date": "2026-12-16",
