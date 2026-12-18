@@ -6,7 +6,7 @@ import threading
 import storage
 from datetime import datetime
 from .config import FETCH_MAX_ATTEMPTS, FETCH_RETRY_INTERVAL_S, FETCH_SPIN_MS, PREF_AUTO_REFRESH
-from .domain import checkin_summary, total_level
+from .domain import checkin_summary, checkin_today_gain, total_level
 from .network import FetchCancelled, fetch_with_retry
 
 
@@ -269,8 +269,10 @@ class UIFetchMixin:
         member_level = info.get("memberLevel")
         if isinstance(info.get("checkInBoard"), dict):
             points, checked = checkin_summary(info["checkInBoard"])
+            today_text, _ = checkin_today_gain(info["checkInBoard"])
         else:
             points, checked = info.get("checkinPoints"), info.get("checkinToday")
+            today_text = info.get("checkinTodayText")
         return {
             "seasonLevel": season_level,
             "seasonNeed": (
@@ -282,10 +284,11 @@ class UIFetchMixin:
                 (info.get("memberNextLevelPoint") or 0) - (info.get("memberCurrentLevelPoint") or 0)
                 if member_level is not None else None
             ),
-            # 个人等级 = 勇士 + 会员；周年庆签到积分与今日签到状态
+            # 个人等级 = 勇士 + 会员；周年庆签到积分、今日签到状态与今日奖励文案
             "totalLevel": total_level(season_level, member_level),
             "checkinPoints": points,
             "checkinToday": checked,
+            "checkinTodayText": today_text,
             "matchCount": info.get("matchCount"),
             "winCount": info.get("winCount"),
             "memberPointTotal": info.get("memberPointTotal") or 0,

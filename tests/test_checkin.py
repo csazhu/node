@@ -8,6 +8,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -51,6 +52,33 @@ class TestPureRules(unittest.TestCase):
     def test_checkin_summary_handles_missing_board(self):
         self.assertEqual(domain.checkin_summary(None), (None, None))
         self.assertEqual(domain.checkin_summary({}), (0, None), "无 flips 记 0 分")
+
+    def test_today_gain_shows_points_when_checked(self):
+        board = dict(BOARD, checkedToday=True)
+        board["flips"] = BOARD["flips"] + [
+            {"day": "2026-12-17", "type": "season", "amount": 100}]
+        text, is_point = domain.checkin_today_gain(board, today="2026-12-17")
+        self.assertEqual(text, "100 分")
+        self.assertTrue(is_point)
+
+    def test_today_gain_shows_prize_name_on_item_day(self):
+        """4/12/20/28 号翻出来的是道具，不能显示「今日 0 分」。"""
+        board = dict(BOARD, checkedToday=True)
+        text, is_point = domain.checkin_today_gain(board, today="2026-12-04")
+        self.assertEqual(text, "会员 3 天")
+        self.assertFalse(is_point)
+        text, _ = domain.checkin_today_gain(board, today="2026-12-12")
+        self.assertEqual(text, "重置券 1 张")
+
+    def test_today_gain_empty_when_not_checked(self):
+        self.assertEqual(domain.checkin_today_gain(BOARD, today="2026-12-17"), (None, False))
+        self.assertEqual(domain.checkin_today_gain(None), (None, False))
+
+    def test_today_gain_falls_back_to_last_cell(self):
+        """时区边界上找不到今天的格子（板子还没翻）时退回最后一格，不留空白。"""
+        board = dict(BOARD, checkedToday=True)
+        text, _ = domain.checkin_today_gain(board, today="2026-12-25")
+        self.assertEqual(text, "50 分", "最后一格是 12-17 的 member 50 分")
 
     def test_info_fields_extract_level_and_checkin(self):
         app = A.App.__new__(A.App)  # 只借方法，不建窗口/库
@@ -112,16 +140,22 @@ class TestOverviewCardRows(unittest.TestCase):
         self.assertEqual(texts["warn"], "今日未签到", "未签到显示黄字提醒")
 
     def test_card_hides_warning_after_checkin(self):
-        checked = dict(BOARD, checkedToday=True)
+        """已签到不再显示黄字提醒，改成绿色的「今日 N 分」。"""
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        checked = dict(BOARD, checkedToday=True, flips=BOARD["flips"] + [
+            {"day": today, "type": "season", "amount": 100}])
         self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22,
                                 "checkInBoard": checked})
-        self.assertEqual(self._slot_texts()["warn"], "")
-        # 当天再补一笔签到积分：850 → 900
-        more = dict(checked, flips=BOARD["flips"] + [
-            {"day": "2026-12-17", "type": "season", "amount": 50}])
+        texts = self._slot_texts()
+        self.assertEqual(texts["warn"], "今日 100 分")
+        self.assertEqual(texts["points"], "签到积分 950")
+        self.assertEqual(self.app._card_slots[0][1][2].cget("style"), "CardDone.TLabel")
+        # 同一天又补一笔 50 分：950 → 1,000
+        more = dict(checked, flips=checked["flips"] + [
+            {"day": today, "type": "season", "amount": 50}])
         self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22,
                                 "checkInBoard": more})
-        self.assertEqual(self._slot_texts()["points"], "签到积分 900")
+        self.assertEqual(self._slot_texts()["points"], "签到积分 1,000")
 
 
 if __name__ == "__main__":

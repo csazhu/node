@@ -427,13 +427,14 @@ class UIRenderMixin:
     def _render_cards(self, force=False):
         """多人概览矩阵：每人一行，六个关键值同屏可见，数据未变不重绘。
 
-        副行：成员格显示个人等级（勇士 + 会员），排名格显示周年庆签到积分，
-        今日未签到时在其后补一句黄字提醒。
+        副行：成员格显示个人等级（勇士 + 会员），排名格显示周年庆签到积分；
+        今日未签到补一句黄字提醒，已签到则显示「今日 N 分」（今日翻的是道具时
+        显示道具名），颜色换成绿色。
         """
         sig = tuple(
             (uid, p.get("rank"), p.get("seasonLevel"), p.get("seasonNeed"),
              p.get("memberLevel"), p.get("memberNeed"), p.get("totalLevel"),
-             p.get("checkinPoints"), p.get("checkinToday"),
+             p.get("checkinPoints"), p.get("checkinToday"), p.get("checkinTodayText"),
              p.get("matchCount"), p.get("winCount"))
             for uid, p in self.profiles.items()
         )
@@ -450,15 +451,22 @@ class UIRenderMixin:
             cells[0][0].config(text=person["name"] + ("（自己）" if person["is_self"] else ""))
             total = p.get("totalLevel")
             cells[0][1].config(text=f"等级 {total}" if total is not None else EMPTY)
-            # 1 排名 + 周年庆签到积分（今日未签到时黄字提醒）
+            # 1 排名 + 周年庆签到积分（未签到黄字提醒 / 已签到显示今日所获）
             cells[1][0].config(text=f"{p.get('rank', '-')} 名")
             pts = p.get("checkinPoints")
             if pts is None:
                 cells[1][1].config(text=EMPTY)
-                cells[1][2].config(text="")
+                cells[1][2].config(text="", style="CardWarn.TLabel")
             else:
                 cells[1][1].config(text=f"签到积分 {pts:,}")
-                cells[1][2].config(text="今日未签到" if p.get("checkinToday") is False else "")
+                if p.get("checkinToday") is False:
+                    cells[1][2].config(text="今日未签到", style="CardWarn.TLabel")
+                else:
+                    today = p.get("checkinTodayText")
+                    cells[1][2].config(
+                        text=f"今日 {today}" if today else "",
+                        style="CardDone.TLabel",
+                    )
             # 2 勇士等级 + 距下一级
             if p.get("seasonLevel") is not None:
                 cells[2][0].config(text=f"{p['seasonLevel']} 级")

@@ -7,7 +7,14 @@ import urllib.request
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 from .config import API_BASE, API_TIMEOUT, AUTO_REFRESH_INTERVAL_MS, FETCH_MAX_ATTEMPTS, FETCH_RETRY_INTERVAL_S, TOKEN_CACHE_TTL, TOKEN_TIMEOUT, TOKEN_URL
-from .domain import checkin_summary, fmt_duration, get_game_date, local_time_str, total_level
+from .domain import (
+    checkin_summary,
+    checkin_today_gain,
+    fmt_duration,
+    get_game_date,
+    local_time_str,
+    total_level,
+)
 
 
 # ================= HTTP 代理 =================
@@ -301,9 +308,11 @@ class DataFetcher:
         member_level = info.get("memberLevel")
         if isinstance(info.get("checkInBoard"), dict):
             points, checked = checkin_summary(info["checkInBoard"])
+            today_text, _ = checkin_today_gain(info["checkInBoard"])
         else:
             # 传入的已是聚合后的 profile：沿用其中的签到字段，别算成 0
             points, checked = info.get("checkinPoints"), info.get("checkinToday")
+            today_text = info.get("checkinTodayText")
         return {
             "rank": ranking.get("rank", "-"),
             "seasonLevel": season_level,
@@ -322,6 +331,8 @@ class DataFetcher:
             "totalLevel": total_level(season_level, member_level),
             "checkinPoints": points,
             "checkinToday": checked,
+            # 已签到时「今日」翻出的奖励文案（积分或道具），未签到为空
+            "checkinTodayText": today_text,
             "matchCount": info.get("matchCount"),
             "winCount": info.get("winCount"),
             # 等级预测 / 勇士计算用原始经验值

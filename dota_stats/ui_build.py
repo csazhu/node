@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import ttk
 from .identity import ALL_PEOPLE
-from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, TEXT, _divider
+from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _divider
 
 
 class UIBuildMixin:
@@ -36,6 +36,9 @@ class UIBuildMixin:
                         font=(FONT_NUM, 14, "bold"))
         # 未签到提醒：琥珀黄加粗小字，比副行灰字醒目但不用报错红（不是故障）
         style.configure("CardWarn.TLabel", background=PANEL, foreground=ACCENT,
+                        font=(FONT_UI, 9, "bold"))
+        # 今日已签到：同字号绿色，与「今日未签到」黄字成对，一眼区分完成/待办
+        style.configure("CardDone.TLabel", background=PANEL, foreground=SUCCESS,
                         font=(FONT_UI, 9, "bold"))
         style.configure("Section.TLabel", background=BG, foreground=MUTED, font=(FONT_UI, 10, "bold"))
         style.configure("DayHead.TLabel", background=PANEL_SOFT, foreground=MUTED, font=(FONT_UI, 9, "bold"))

@@ -1,6 +1,6 @@
 """纯业务计算：游戏日、时长、战绩排序键与会员/勇士等级公式。"""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 
 # ================= 数据处理 =================
@@ -111,3 +111,37 @@ def checkin_summary(board):
             continue
     checked = board.get("checkedToday")
     return points, (bool(checked) if checked is not None else None)
+
+
+# 今日这一格翻到道具时（4/12/20/28 等日子）显示什么，避免「今日 0 分」
+CHECKIN_PRIZE_TEXT = {"memberDays": "会员 {n} 天", "resetVoucher": "重置券 {n} 张"}
+
+
+def checkin_today_gain(board, today=None):
+    """「今天」这一格翻出的奖励 → (文案, 是否积分)，文案不含「今日」前缀。
+
+    签到板按 00:00 UTC 重置，day 就是 UTC 日期；today 缺省取当前 UTC 日期。
+    找不到今天的格子时（时区边界 / 接口补数）退回板上最后一格，保证已签到时
+    一定有内容可显示。今天还没签到或板子缺失返回 (None, False)。
+    """
+    if not isinstance(board, dict) or not board.get("checkedToday"):
+        return None, False
+    flips = [f for f in (board.get("flips") or [])
+             if isinstance(f, dict) and f.get("day")]
+    if not flips:
+        return None, False
+    if today is None:
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    pick = next((f for f in reversed(flips) if str(f.get("day")) == str(today)), None)
+    if pick is None:
+        pick = max(flips, key=lambda f: str(f.get("day")))
+    if pick.get("type") in CHECKIN_POINT_TYPES:
+        try:
+            return f"{int(pick.get('amount') or 0):,} 分", True
+        except (TypeError, ValueError):
+            return None, False
+    prize = pick.get("prize") or {}
+    label = CHECKIN_PRIZE_TEXT.get(prize.get("type"))
+    if not label:
+        return None, False
+    return label.format(n=prize.get("amount") or 1), False
