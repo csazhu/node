@@ -1,8 +1,16 @@
 {
-  "version": "1.2.3",
+  "version": "1.2.4",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.2.4",
+      "date": "2026-12-18",
+      "items": [
+        "签到副行改为两态：当天没签到仍显示黄字「今日未签到」，已签到改为绿色显示「今日 100 分」",
+        "签到翻到会员天数 / 重置券的日子不再显示今日 0 分，改为「今日 会员 3 天」「今日 重置券 1 张」"
+      ]
+    },
     {
       "version": "1.2.3",
       "date": "2026-12-17",

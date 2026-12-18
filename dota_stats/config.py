@@ -29,7 +29,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.2.3"
+APP_VERSION = "1.2.4"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -43,6 +43,10 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.2.4", "date": "2026-12-18", "items": [
+        "签到副行改为两态：当天没签到仍显示黄字「今日未签到」，已签到改为绿色显示「今日 100 分」",
+        "签到翻到会员天数 / 重置券的日子不再显示今日 0 分，改为「今日 会员 3 天」「今日 重置券 1 张」",
+    ]},
     {"version": "1.2.3", "date": "2026-12-17", "items": [
         "概览区成员名下新增「等级」，数值为勇士等级 + 会员等级",
         "概览区排名下方新增「签到积分」：第 6 周年庆签到板本期已领积分合计（只算积分，会员天数与重置券不计）",
