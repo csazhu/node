@@ -468,26 +468,34 @@ class UIRenderMixin:
                         text=f"今日 {today}" if today else "",
                         style="CardDone.TLabel",
                     )
-            # 2 勇士等级 + 距下一级
+            # 2 勇士等级 + 距下一级（缺口数值单独放大强调）
             if p.get("seasonLevel") is not None:
                 cells[2][0].config(text=f"{p['seasonLevel']} 级")
                 need = p.get("seasonNeed")
-                cells[2][1].config(
-                    text=f"距 {p['seasonLevel'] + 1} 级还差 {need:,}" if need is not None else EMPTY
-                )
+                if need is None:
+                    cells[2][1].config(text=EMPTY)
+                    cells[2][2].config(text="")
+                else:
+                    cells[2][1].config(text=f"距 {p['seasonLevel'] + 1} 级还差")
+                    cells[2][2].config(text=f"{need:,}")
             else:
                 cells[2][0].config(text="— 级")
                 cells[2][1].config(text=EMPTY)
-            # 3 会员等级 + 距下一级
+                cells[2][2].config(text="")
+            # 3 会员等级 + 距下一级（同款放大）
             if p.get("memberLevel") is not None:
                 cells[3][0].config(text=f"{p['memberLevel']} 级")
                 need = p.get("memberNeed")
-                cells[3][1].config(
-                    text=f"距 {p['memberLevel'] + 1} 级还差 {need:,}" if need is not None else EMPTY
-                )
+                if need is None:
+                    cells[3][1].config(text=EMPTY)
+                    cells[3][2].config(text="")
+                else:
+                    cells[3][1].config(text=f"距 {p['memberLevel'] + 1} 级还差")
+                    cells[3][2].config(text=f"{need:,}")
             else:
                 cells[3][0].config(text="— 级")
                 cells[3][1].config(text=EMPTY)
+                cells[3][2].config(text="")
             # 4 总场次 / 5 胜率
             count = p.get("matchCount")
             cells[4][0].config(text=f"{count:,}" if count else "—")

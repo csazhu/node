@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import ttk
 from .identity import ALL_DATES, ALL_PEOPLE
-from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _divider
+from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, FULL, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _divider
 
 
 # 战绩表里「排名 / 玩家 / 难度」三列统一宽度：内容都短（1~2 位数字、2~4 字
@@ -48,9 +48,11 @@ class UIBuildMixin:
         style.configure("CardLabel.TLabel", background=PANEL, foreground=MUTED, font=(FONT_UI, 9))
         style.configure("CardValue.TLabel", background=PANEL, foreground=TEXT, font=(FONT_UI, 24, "bold"))
         style.configure("CardSub.TLabel", background=PANEL, foreground=MUTED, font=(FONT_UI, 9))
-        # 概览卡「距下一级还差 X」中的数值：放大并改用唯一强调色，形成关键焦点
-        style.configure("CardSubNum.TLabel", background=PANEL, foreground=ACCENT,
-                        font=(FONT_NUM, 14, "bold"))
+        # 概览卡「距下一级还差」后的缺口数值：整卡最强的数字焦点。
+        # 字号从 14 提到 18、颜色用满级金黄 FULL（比 ACCENT 更亮、更适合深色小字），
+        # 与旁边 9 号灰字形成 2 倍级差，扫一眼就能抓到还差多少。
+        style.configure("CardSubNum.TLabel", background=PANEL, foreground=FULL,
+                        font=(FONT_NUM, 18, "bold"))
         # 未签到提醒：琥珀黄加粗小字，比副行灰字醒目但不用报错红（不是故障）
         style.configure("CardWarn.TLabel", background=PANEL, foreground=ACCENT,
                         font=(FONT_UI, 9, "bold"))
@@ -663,7 +665,17 @@ class UIBuildMixin:
                          height=2, width=28).pack(anchor="w", pady=(0, S1))
                 lbl = ttk.Label(cell, text="—", style="SoftResult.TLabel")
                 lbl.pack(anchor="w")
-                if i == 1:
+                if i in (2, 3):
+                    # 勇士 / 会员等级副行：「距 N 级还差」用小灰字，缺口数值单独放大
+                    # 并用强调色（CardSubNum），一眼扫到关键缺口
+                    sub_row = tk.Frame(cell, bg=PANEL)
+                    sub_row.pack(anchor="w", pady=(S1, 0))
+                    lead = ttk.Label(sub_row, text=" ", style="CardSub.TLabel")
+                    lead.pack(side="left")
+                    num = ttk.Label(sub_row, text="", style="CardSubNum.TLabel")
+                    num.pack(side="left", padx=(S1, 0))
+                    cells.append((lbl, lead, num))
+                elif i == 1:
                     # 排名副行：签到积分（中性色）+ 未签到提醒（黄字，两个 Label 并排）
                     sub_row = tk.Frame(cell, bg=PANEL)
                     sub_row.pack(anchor="w", pady=(S1, 0))

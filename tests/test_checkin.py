@@ -139,6 +139,25 @@ class TestOverviewCardRows(unittest.TestCase):
         self.assertEqual(texts["points"], "签到积分 850")
         self.assertEqual(texts["warn"], "今日未签到", "未签到显示黄字提醒")
 
+    def test_gap_number_is_enlarged_and_highlighted(self):
+        """「距 N 级还差」的缺口数值单独放大并换强调色，与前面的说明文字分开。"""
+        from dota_stats import theme
+        self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22,
+                                "checkInBoard": dict(BOARD)})
+        season = self.app._card_slots[0][2]
+        member = self.app._card_slots[0][3]
+        # 「距 79 级还差」用灰小字，数值单独一格
+        self.assertEqual(season[1].cget("text"), "距 79 级还差")
+        self.assertEqual(season[2].cget("text"), f"{self.app.profile['seasonNeed']:,}")
+        self.assertEqual(member[1].cget("text"), "距 23 级还差")
+        for cell in (season[2], member[2]):
+            self.assertEqual(cell.cget("style"), "CardSubNum.TLabel")
+        style = A.ttk.Style()
+        font = str(style.lookup("CardSubNum.TLabel", "font"))
+        self.assertIn("18", font, "缺口数值字号应为 18")
+        self.assertEqual(style.lookup("CardSubNum.TLabel", "foreground"), theme.FULL,
+                         "缺口数值用满级金黄，比普通强调色更醒目")
+
     def test_card_hides_warning_after_checkin(self):
         """已签到不再显示黄字提醒，改成绿色的「今日 N 分」。"""
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
