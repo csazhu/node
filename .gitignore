@@ -3,6 +3,7 @@ __pycache__/
 build-py/
 dist-py/
 dota-stats.exe
+dota-stats.old.exe
 .pytest_cache/
 
 # 含密钥 / 本地备份，只放本机，绝不入库
