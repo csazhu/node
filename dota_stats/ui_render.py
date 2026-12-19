@@ -5,8 +5,8 @@ import tkinter as tk
 from tkinter import ttk
 from datetime import datetime, timedelta
 from .domain import MEMBER_BASE, MEMBER_STEP, SORT_KEYS, WARRIOR_BASE, WARRIOR_STEP, fmt_duration, level_cum, level_from_exp
-from .identity import ALL_PEOPLE
-from .ui_build import RECENT_ALL_DIFF
+from .identity import ALL_DATES, ALL_PEOPLE
+from .ui_build import ALL_DIFF, DIFF_LEVELS, RECENT_ALL_DIFF
 from .theme import ACCENT, ACCENT_SOFT, BG, BTN_HOVER, DANGER, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S2, TEXT
 
 
@@ -356,15 +356,15 @@ class UIRenderMixin:
                 combo["values"] = values
 
     def _filtered_days(self):
-        f = getattr(self, "_day_filter", ALL_PEOPLE)
-        rows = self.days if not f or f == ALL_PEOPLE else [
+        f = getattr(self, "_day_filter", ALL_DATES)
+        rows = self.days if not f or f == ALL_DATES else [
             d for d in self.days if d["date"].startswith(f)
         ]
         return self._who_filtered(rows, "stats_day")
 
     def _filtered_months(self):
-        f = getattr(self, "_month_filter", ALL_PEOPLE)
-        rows = self.months if not f or f == ALL_PEOPLE else [
+        f = getattr(self, "_month_filter", ALL_DATES)
+        rows = self.months if not f or f == ALL_DATES else [
             m for m in self.months if m["date"].startswith(f)
         ]
         return self._who_filtered(rows, "stats_month")
@@ -376,11 +376,11 @@ class UIRenderMixin:
         combo = getattr(self, f"{kind}_filter_combo", None)
         if combo is None:
             return
-        cur = combo.get().strip() or "全部"
-        if not cur or cur == "全部":
-            combo["values"] = ["全部"] + cands
+        cur = combo.get().strip() or ALL_DATES
+        if not cur or cur == ALL_DATES:
+            combo["values"] = [ALL_DATES] + cands
         else:
-            combo["values"] = ["全部"] + [c for c in cands if c.startswith(cur)]
+            combo["values"] = [ALL_DATES] + [c for c in cands if c.startswith(cur)]
 
     def _render_days(self):
         self._update_stats_filter_candidates("day", [d["date"][:7] for d in self.days])
@@ -403,8 +403,8 @@ class UIRenderMixin:
         if getattr(self, "_closed", False):
             return
         combo = getattr(self, f"{kind}_filter_combo", None)
-        text = combo.get().strip() if combo is not None else "全部"
-        text = text or "全部"
+        text = combo.get().strip() if combo is not None else ALL_DATES
+        text = text or ALL_DATES
         setattr(self, f"_{kind}_filter", text)
         if kind == "day":
             self._render_days()
@@ -419,10 +419,10 @@ class UIRenderMixin:
             return
         text = combo.get().strip()
         all_cands = getattr(self, f"_{kind}_filter_cands", [])
-        if not text or text == "全部":
-            combo["values"] = ["全部"] + all_cands
+        if not text or text == ALL_DATES:
+            combo["values"] = [ALL_DATES] + all_cands
         else:
-            combo["values"] = ["全部"] + [c for c in all_cands if c.startswith(text)]
+            combo["values"] = [ALL_DATES] + [c for c in all_cands if c.startswith(text)]
 
     # ---------- 区块渲染：概览卡片（排行榜/赛季/会员/总场次） ----------
     def _render_cards(self, force=False):
@@ -637,11 +637,11 @@ class UIRenderMixin:
             var = self._who_vars.get(key)
             if var is not None:
                 var.set(self.self_name)
-        self._day_filter = ALL_PEOPLE
-        self._month_filter = ALL_PEOPLE
-        self.day_filter_var.set(ALL_PEOPLE)
-        self.month_filter_var.set(ALL_PEOPLE)
-        # 近期战绩的难度筛选一并复位到「全部」；最佳战绩有自己默认 N8 的口径，不动
+        self._day_filter = ALL_DATES
+        self._month_filter = ALL_DATES
+        self.day_filter_var.set(ALL_DATES)
+        self.month_filter_var.set(ALL_DATES)
+        # 近期战绩的难度筛选一并复位到「全部(N6-N8)」；最佳战绩有自己默认 N8 的口径，不动
         rec_diff = getattr(self, "rec_diff_var", None)
         if rec_diff is not None:
             rec_diff.set(RECENT_ALL_DIFF)
@@ -913,6 +913,20 @@ class UIRenderMixin:
     def _on_best_hero_blur(self, event=None):
         self._hero_blur("best", self.best_hero_filter, event)
 
+    def _allowed_difficulties(self, var, strict_all=False):
+        """难度下拉的值 → 允许的难度集合；选「全部(N6-N8)」时返回 None 表示不过滤。
+
+        两页共用一个选项文案，但「全部」的语义按用途区分：
+        - 近期战绩（默认参数）：全部 = 真·全部，N1~N5 与「自定义」的对局照常显示。
+          它是流水明细，用 N6-N8 卡一道会把低难度对局静默吃掉，用户会以为丢数据。
+        - 最佳战绩（strict_all=True）：全部 = N6/N7/N8 三档，因为它本来就是
+          「每个难度各取用时最短一条」，低难度不在取数范围内。
+        """
+        value = var.get() if var is not None else ALL_DIFF
+        if value == ALL_DIFF:
+            return set(DIFF_LEVELS) if strict_all else None
+        return {value}
+
     def apply_filter(self):
         """近期战绩：按「已选中」的英雄、成员与难度筛选 + 三态排序。"""
         q = self.hero_selected.get("recent", self.ALL_HEROES)
@@ -920,11 +934,9 @@ class UIRenderMixin:
         if q and q != self.ALL_HEROES:
             ql = q.lower()
             rows = [r for r in rows if ql in r["hero"].lower()]
-        # 难度筛选：默认「全部」不过滤；对齐最佳战绩的 N6/N7/N8 口径
-        diff = getattr(self, "rec_diff_var", None)
-        diff = diff.get() if diff is not None else RECENT_ALL_DIFF
-        if diff and diff != RECENT_ALL_DIFF:
-            rows = [r for r in rows if r.get("difficulty") == diff]
+        allowed = self._allowed_difficulties(getattr(self, "rec_diff_var", None))
+        if allowed is not None:
+            rows = [r for r in rows if r.get("difficulty") in allowed]
         self._fill_tree(self.tree, rows, self.sort_col, self.sort_state)
         self._update_headings()
 
@@ -935,8 +947,7 @@ class UIRenderMixin:
         难度筛选（默认 N8）决定展示哪一难度；「全部(N6-N8)」则每个英雄列三行。
         觉醒 / 非觉醒是同一英雄（hero 字段已不含觉醒），按 hero 聚合即可。
         """
-        diff = self.best_diff_var.get()
-        allowed = {"N6", "N7", "N8"} if diff == "全部(N6-N8)" else {diff}
+        allowed = self._allowed_difficulties(self.best_diff_var, strict_all=True)
         # 与近期战绩同款两阶段筛选：只认「已选中」的英雄，忽略正在输入的搜索词
         hero = self.hero_selected.get("best", self.ALL_HEROES)
         hero_q = hero.lower() if hero != self.ALL_HEROES else ""

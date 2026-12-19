@@ -12,7 +12,10 @@ import storage
 
 SELF_NAME = "自己"
 KNOWN_NAMES = ("猪猪", "归海碧空", "Sniper")
-ALL_PEOPLE = "全部"
+ALL_PEOPLE = "全部玩家"
+# 每日/每月统计的「按日期前缀过滤」里那一项「全部」：与玩家筛选无关，
+# 不能复用 ALL_PEOPLE——改名成「全部玩家」后拿它做 startswith 会匹配不到任何日期。
+ALL_DATES = "全部"
 FILE_NAME = "identities.json"
 
 

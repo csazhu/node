@@ -12,6 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 import app as A  # noqa: E402
+from dota_stats import identity  # noqa: E402
 
 CFG = {
     "userId": "129175832",
@@ -561,6 +562,66 @@ class TestGuiBehaviour(unittest.TestCase):
                      if isinstance(w, A.tk.Label)]
             self.assertNotIn("英雄", texts)
             self.assertNotIn("难度", texts)
+
+    def test_both_tabs_share_same_filter_widgets(self):
+        """两个页签的筛选控件完全统一：玩家、难度、英雄下拉各一，选项与宽度一致。"""
+        from dota_stats.ui_build import ALL_DIFF, DIFF_CHOICES
+        pairs = (
+            (("recent", "best"), "values", self.app.rec_diff, self.app.best_diff),
+        )
+        for _keys, attr, rec, best in pairs:
+            self.assertEqual(rec[attr], best[attr], "难度下拉选项完全一致")
+            self.assertEqual(rec[attr], DIFF_CHOICES)
+            self.assertEqual(rec.cget("width"), best.cget("width"), "难度下拉宽度一致")
+            self.assertEqual(ALL_DIFF, rec[attr][-1], "全部难度必须是最后一项")
+        self.assertEqual(self.app.hero_filter["values"], self.app.best_hero_filter["values"])
+        self.assertEqual(self.app.hero_filter.cget("width"),
+                         self.app.best_hero_filter.cget("width"))
+        for key in ("recent", "best"):
+            values = list(self.app._who_combos[key]["values"])
+            self.assertIn(identity.ALL_PEOPLE, values)
+            self.assertEqual(values[0], identity.ALL_PEOPLE)
+
+    def test_filter_bar_has_exactly_one_of_each_control(self):
+        """每个筛选条只有一套控件：两个页签各 1 个重置按钮 + 3 个下拉，不能重复。"""
+        for bar, diff in ((self.app.hero_filter.master, self.app.rec_diff),
+                          (self.app.best_hero_filter.master, self.app.best_diff)):
+            children = bar.winfo_children()
+            buttons = [w for w in children if isinstance(w, A.ttk.Button)]
+            combos = [w for w in children if isinstance(w, A.ttk.Combobox)]
+            self.assertEqual(len(buttons), 1, "只能有一个「重置查询」按钮")
+            self.assertEqual(len(combos), 3, "应为玩家 / 难度 / 英雄三个下拉，不能多也不能少")
+            self.assertIn(diff, combos)
+
+    def test_all_people_label_is_all_players(self):
+        """玩家筛选的「全部」文案是「全部玩家」，不是裸「全部」。"""
+        self.assertEqual(identity.ALL_PEOPLE, "全部玩家")
+        for key in ("recent", "best", "stats_day", "stats_month"):
+            values = list(self.app._who_combos[key]["values"])
+            self.assertNotIn("全部", values)
+            self.assertIn("全部玩家", values)
+
+    def test_recent_all_difficulty_keeps_low_difficulty_rows(self):
+        """近期战绩选「全部(N6-N8)」时不能只留 N6~N8：它是流水明细，N1~N5 也得显示。"""
+        from dota_stats.ui_build import ALL_DIFF
+        self.app.rows = [make_row("影魔", difficulty="N8"),
+                         make_row("幻刺", difficulty="N3"),
+                         make_row("火枪", difficulty="自定义")]
+        self.app.rec_diff_var.set(ALL_DIFF)
+        self.app.apply_filter()
+        self.assertEqual(len(self.app.tree.get_children()), 3,
+                         "全部难度 = 真·全部，不能把低难度对局静默吃掉")
+
+    def test_best_all_difficulty_limits_to_n6_n8(self):
+        """最佳战绩选「全部(N6-N8)」只取 N6/N7/N8 三档（它本就是按这三档取最短）。"""
+        from dota_stats.ui_build import ALL_DIFF
+        self.app.rows = [make_row("影魔", difficulty="N8", sec=900),
+                         make_row("影魔", difficulty="N7", sec=800),
+                         make_row("影魔", difficulty="N3", sec=600)]
+        self.app.best_diff_var.set(ALL_DIFF)
+        self.app._render_best()
+        self.assertEqual(sorted(self.col_values("difficulty", self.app.best_tree)),
+                         ["N7", "N8"], "低难度不参与最佳战绩")
 
     def test_recent_rank_column_renumbers_after_sort(self):
         """近期战绩时间后面有排名列：从 1 连续编号，每次重排都从 1 重新开始。"""

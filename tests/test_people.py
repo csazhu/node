@@ -170,7 +170,8 @@ class TestPeopleGui(unittest.TestCase):
             ok, msg = self.app.import_person("Sniper", cfg_file, db_file)
         self.assertTrue(ok, msg)
         self.assertEqual(len(self.app.identities), 2)
-        self.assertEqual(set(self._who_values()), {"自己", "Sniper", "全部"})
+        self.assertEqual(set(self._who_values()),
+                         {"自己", "Sniper", identity.ALL_PEOPLE})
         self.assertEqual(len(self.app._card_slots), 2)
         self.assertEqual(storage.count_matches(self.app.db_path, "222"), 2)
 
@@ -188,7 +189,7 @@ class TestPeopleGui(unittest.TestCase):
         self.app._reset_query()
         self.assertEqual(self.app.hero_selected["recent"], "全部英雄")
         self.assertEqual(self.app.who_selected["recent"], "自己")
-        self.assertEqual(self.app._day_filter, "全部")
+        self.assertEqual(self.app._day_filter, identity.ALL_DATES)
 
     @staticmethod
     def _row(hero):

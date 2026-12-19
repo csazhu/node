@@ -125,11 +125,13 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
         self.months = []
         self._months_rendered = False
         self._last_db_sig = None
-        # 每日/每月统计表头筛选（按日期前缀）；默认「全部」即展示全部历史
-        self.day_filter_var = tk.StringVar(value="全部")
-        self.month_filter_var = tk.StringVar(value="全部")
-        self._day_filter = "全部"
-        self._month_filter = "全部"
+        # 每日/每月统计表头筛选（按日期前缀）；默认「全部」即展示全部历史。
+        # 用 identity.ALL_DATES 而不是 ALL_PEOPLE：后者已改成「全部玩家」，拿它做
+        # startswith 前缀匹配会一条都匹配不到（R071）。
+        self.day_filter_var = tk.StringVar(value=identity.ALL_DATES)
+        self.month_filter_var = tk.StringVar(value=identity.ALL_DATES)
+        self._day_filter = identity.ALL_DATES
+        self._month_filter = identity.ALL_DATES
         # 「谁的」筛选：统计与战绩各自独立，默认只看自己
         self.who_selected = {
             "stats_day": self.self_name, "stats_month": self.self_name,
