@@ -721,13 +721,36 @@ class TestGuiBehaviour(unittest.TestCase):
         self.assertIn("▲", self.app.best_tree.heading("duration", "text"))
 
     def test_scroll_position_restored_after_rebuild(self):
+        """内容真的变化、必须重建时，滚动位置仍要保留。"""
         self.app.rows = [make_row(bp=i) for i in range(30)]
         self.app.apply_filter()
+        # 换一批数据触发真实重建
+        self.app.rows = self.app.rows + [make_row(bp=99, hero="新增")]
         with mock.patch.object(self.app.tree, "yview", return_value=(0.4, 0.7)), mock.patch.object(
             self.app.tree, "yview_moveto"
         ) as moveto:
             self.app.apply_filter()
             moveto.assert_called_once_with(0.4)
+
+    def test_unchanged_content_does_not_rebuild_trees(self):
+        """内容未变时完全不重建战绩表 / 统计表：不 flash（R010 无感知刷新底线）。
+
+        用户报过点「重置查询」时左边每日统计前三条会闪一下，根因就是无条件下
+        destroy + 重建。这里直接盯 delete/insert 调用次数。
+        """
+        self.app.rows = [make_row(bp=i) for i in range(5)]
+        self.app.apply_filter()
+        self.app._render_best()
+        self.app._render_days()
+        before_days = [str(c) for c in self.app.day_rows_frame.winfo_children()]
+        for tree in (self.app.tree, self.app.best_tree):
+            with mock.patch.object(tree, "delete") as delete, \
+                    mock.patch.object(tree, "insert") as insert:
+                self.app._reset_query()
+                delete.assert_not_called()
+                insert.assert_not_called()
+        self.assertEqual([str(c) for c in self.app.day_rows_frame.winfo_children()],
+                         before_days, "每日统计的行控件必须原样保留，不能重建")
 
     def test_member_table_not_rebuilt_when_unchanged(self):
         self.app.render(make_data([]))

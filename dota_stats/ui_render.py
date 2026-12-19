@@ -212,13 +212,26 @@ class UIRenderMixin:
 
     # ---------- 区块渲染：每日统计（仅近期战绩接口成功才重建） ----------
     def _render_stats_rows(self, frame, cols_def, rows, canvas):
-        """每日 / 每月统计共用：斑马纹 + 1px 细线，固定 10 行高度内滚动。"""
+        """每日 / 每月统计共用：斑马纹 + 1px 细线，固定 10 行高度内滚动。
+
+        内容与上次完全一致时不重建：这几张表是纯 tk 控件拼的，重建必须
+        destroy 全部子控件再 pack，视觉上会整表闪一下（用户报的「前三条闪」）。
+        比对键含日期/玩家/场次/积分/耗时/效率六列显示值，任何真实变化都会重建。
+        """
+        display = []
+        for d in rows:
+            eff = f"{d['eff']:.2f}" if d["eff"] >= 0 else "-"
+            display.append((d["date"], d.get("who", self.self_name), str(d["count"]),
+                            f"{d['points']:,}", d["time"], eff))
+        # 缓存在 frame 自身属性上：用 id(frame) 当键会踩到「对象销毁后 id 被复用」，
+        # 重建后可能读到上一张表的旧缓存，导致该重绘时判成没变。
+        if getattr(frame, "_shown_rows", None) == display:
+            return  # 内容未变：不 destroy、不重建
+        frame._shown_rows = display
+
         for c in frame.winfo_children():
             c.destroy()
-        for idx, d in enumerate(rows):
-            eff = f"{d['eff']:.2f}" if d["eff"] >= 0 else "-"
-            cells = (d["date"], d.get("who", self.self_name), d["count"],
-                     f"{d['points']:,}", d["time"], eff)
+        for idx, (d, cells) in enumerate(zip(rows, display)):
             bg = PANEL if idx % 2 == 0 else PANEL_SOFT
             row = tk.Frame(frame, bg=bg)
             row.pack(fill="x")
@@ -329,10 +342,14 @@ class UIRenderMixin:
         return [r for r in rows if r.get("who", self.self_name) == who]
 
     def _on_who_changed(self, key):
+        """玩家筛选变更：值与当前生效值相同则不重绘（避免重复选择时闪一下）。"""
         if getattr(self, "_closed", False):
             return
         var = self._who_vars.get(key)
-        self.who_selected[key] = var.get() if var is not None else self.self_name
+        new_who = var.get() if var is not None else self.self_name
+        if self.who_selected.get(key) == new_who:
+            return
+        self.who_selected[key] = new_who
         if key == "stats_day":
             self._render_days()
         elif key == "stats_month":
@@ -399,12 +416,18 @@ class UIRenderMixin:
         self._update_stats_headings("month")
 
     def _on_stats_filter_changed(self, kind):
-        """从下拉点选或回车确认后应用筛选：更新生效值并重渲染对应统计表。"""
+        """从下拉点选或回车确认后应用筛选：更新生效值并重渲染对应统计表。
+
+        值与上一轮相同则不重绘：重复选同一个日期前缀时重建整表只会让人看到
+        表格闪一下（无感知刷新 R010）。
+        """
         if getattr(self, "_closed", False):
             return
         combo = getattr(self, f"{kind}_filter_combo", None)
         text = combo.get().strip() if combo is not None else ALL_DATES
         text = text or ALL_DATES
+        if getattr(self, f"_{kind}_filter") == text:
+            return
         setattr(self, f"_{kind}_filter", text)
         if kind == "day":
             self._render_days()
@@ -587,17 +610,26 @@ class UIRenderMixin:
 
         排名列在排序之后按顺序编号（1、2、3…），任何一次重新排序 / 重新筛选
         都会从 1 重新开始，与用户在表头点的排序保持一致。
+
+        内容完全一致时直接返回、不动控件：这是无感知刷新的底线（R010），否则
+        每次点「重置查询」或重复选同一个筛选值，表格都会 destroy 再重建，
+        视觉上就是闪一下。比对用最终要显示的单元格值（含排名与排序标记），
+        所以只改排序方向、只换热筛选等任何真实变化都不会被误判成「没变」。
         """
         if sort_col and sort_state and sort_col in SORT_KEYS:
             rows = sorted(rows, key=SORT_KEYS[sort_col], reverse=sort_state == 2)
+        display = [self._row_display_values(r, rank=i + 1) for i, r in enumerate(rows)]
         key = "best" if tree is getattr(self, "best_tree", None) else "recent"
+        if self._tree_shown.get(key) == display:
+            return  # 内容未变：不删除、不重建，界面一动不动
+        self._tree_shown[key] = display
         view = tree.yview()
         tree.delete(*tree.get_children())
         self._tree_rows[key] = {}
-        for i, r in enumerate(rows):
+        for r, values in zip(rows, display):
             iid = tree.insert(
-                "", "end", values=self._row_display_values(r, rank=i + 1),
-                tags=("even" if i % 2 else "odd",),
+                "", "end", values=values,
+                tags=("even" if len(self._tree_rows[key]) % 2 else "odd",),
             )
             self._tree_rows[key][iid] = r
         if view and view != (0.0, 1.0) and tree.get_children():
@@ -634,29 +666,47 @@ class UIRenderMixin:
         rerender()
 
     def _reset_query(self):
-        """一键清空英雄 / 成员 / 日期筛选，恢复默认「自己 + 全部英雄」。"""
+        """一键清空英雄 / 成员 / 日期 / 难度筛选，恢复默认值。
+
+        必须「先判断是否真的变了、再决定重绘」：无感知刷新（R010）要求界面在
+        没有实际变化时一动不动。这里以前无条件重建四个区块，于是点「重置查询」
+        时哪怕筛选值本来就是默认值，每日统计的整表也会被 destroy 再重建，
+        视觉上就是前几行「闪一下」。
+        """
+        changed = {"hero": False, "who": False, "date": False, "best_diff": False}
         for key, var, combo, hint, _ in self._hero_pairs():
+            if self.hero_selected.get(key) != self.ALL_HEROES:
+                changed["hero"] = True
             self.hero_selected[key] = self.ALL_HEROES
             self._hero_set_text(combo, var, self.ALL_HEROES)
             combo["values"] = [self.ALL_HEROES] + list(self.heroes_list)
             self._update_hero_hint(key, hint)
         for key in ("stats_day", "stats_month", "recent", "best"):
+            if self.who_selected.get(key) != self.self_name:
+                changed["who"] = True
             self.who_selected[key] = self.self_name
             var = self._who_vars.get(key)
             if var is not None:
                 var.set(self.self_name)
+        if self._day_filter != ALL_DATES or self._month_filter != ALL_DATES:
+            changed["date"] = True
         self._day_filter = ALL_DATES
         self._month_filter = ALL_DATES
         self.day_filter_var.set(ALL_DATES)
         self.month_filter_var.set(ALL_DATES)
-        # 近期战绩的难度筛选一并复位到「全部(N6-N8)」；最佳战绩有自己默认 N8 的口径，不动
+        # 近期战绩的难度筛选一并复位；最佳战绩有自己默认 N8 的口径，不改也不重绘
         rec_diff = getattr(self, "rec_diff_var", None)
         if rec_diff is not None:
+            if rec_diff.get() != RECENT_ALL_DIFF:
+                changed["best_diff"] = True
             rec_diff.set(RECENT_ALL_DIFF)
-        self._render_days()
-        self._render_months()
-        self.apply_filter()
-        self._render_best()
+        if changed["date"] or changed["who"]:
+            self._render_days()
+            self._render_months()
+        if changed["who"] or changed["hero"] or changed["best_diff"]:
+            self.apply_filter()
+        if changed["who"] or changed["hero"]:
+            self._render_best()
 
     # ================= 英雄两阶段筛选（近期 / 最佳 共用） =================
     # 语义：输入框里的文本只是「搜索下拉候选用的关键字」，真正生效的筛选值

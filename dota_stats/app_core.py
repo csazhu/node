@@ -59,6 +59,8 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
         self.sort_state = 0
         self.tree_headers = {}
         self._tree_rows = {"recent": {}, "best": {}}
+        # 战绩表上次实际显示的单元格内容：用于「内容未变不重建」的比对（R010）
+        self._tree_shown = {"recent": None, "best": None}
         # 最佳战绩 tab：独立的难度筛选与排序状态
         # 默认按时长由低到高（durationSec 升序 ▲）展示，其余排序逻辑与近期战绩同款
         self.best_tree_headers = {}
