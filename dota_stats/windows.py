@@ -571,13 +571,18 @@ class PropertyWindow(tk.Toplevel):
         # 只绑 Canvas 时鼠标停在属性 Label 上会被全局处理器吞掉（R066）。
         self.bind("<MouseWheel>", self._on_mousewheel)
         self.canvas.bind("<MouseWheel>", self._on_mousewheel)
-        self.content = tk.Frame(self.canvas, bg=SHEET_BG)
+        # 表格容器底色用线色：格子之间留出的 1px 缝隙即网格线
+        self.content = tk.Frame(self.canvas, bg=SHEET_GRID)
         self._content_win = self.canvas.create_window((0, 0), window=self.content, anchor="nw")
         self.content.bind(
             "<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all"))
         )
+        # 内容宽度取「可视宽」与「需求宽」的较大者：uniform 列宽会被最长的
+        # 成员名（如「猪猪（自己）」）撑开，硬压到 e.width 会把最右列切掉。
         self.canvas.bind(
-            "<Configure>", lambda e: self.canvas.itemconfig(self._content_win, width=e.width)
+            "<Configure>",
+            lambda e: self.canvas.itemconfig(
+                self._content_win, width=max(e.width, self.content.winfo_reqwidth())),
         )
 
         bar = tk.Frame(self, bg=SHEET_BG, padx=S4, pady=S2)
@@ -598,22 +603,25 @@ class PropertyWindow(tk.Toplevel):
         return "break"
 
     def _configure_cols(self, widget, count):
-        """表头/数据行/合计行共用同一套列宽，保证三人列垂直对齐。"""
-        for i in range(count):
+        """所有单元格放在同一个栅格里，列宽天然一致。
+
+        成员列必须进同一个 uniform 组（weight 相同且 uniform 相同 → 大小严格
+        按比例分配）：只给 minsize 的话，表头「猪猪（自己）」比「8」宽，Tk 会
+        把表头那一列撑大，数据行仍是缩进后的宽度，逐列错位（R072）。
+        """
+        widget.columnconfigure(0, minsize=self.NAME_WIDTH, weight=0)
+        for i in range(1, count):
             widget.columnconfigure(
-                i,
-                minsize=self.NAME_WIDTH if i == 0 else self.PERSON_WIDTH,
-                weight=1 if i else 0,
+                i, minsize=self.PERSON_WIDTH, weight=1, uniform="person",
             )
 
-    def _grid_cell(self, parent, row, col, text, bg, fg, bold=False, size=11,
-                   anchor="center", grid_color=SHEET_GRID):
-        """画一个带黑框的单元格：用 Frame 底色模拟 1px 网格线，内部再放 Label。"""
-        outer = tk.Frame(parent, bg=grid_color)
-        outer.grid(row=row, column=col, sticky="nsew", padx=(1 if col else 0, 0),
-                   pady=(2 if row else 0, 0))
+    def _grid_cell(self, row, col, text, bg, fg, bold=False, size=11,
+                   anchor="center"):
+        """在统一栅格上画一个单元格：黑底 Frame + 内缩 1px 的 Label = 网格线。"""
+        cell = tk.Frame(self.content, bg=SHEET_GRID)
+        cell.grid(row=row, column=col, sticky="nsew")
         label = tk.Label(
-            outer, text=text, bg=bg, fg=fg, anchor=anchor, justify="left",
+            cell, text=text, bg=bg, fg=fg, anchor=anchor, justify="left",
             font=(FONT_UI, size, "bold" if bold else "normal"),
             padx=S2, pady=self.ROW_PADY,
         )
@@ -638,24 +646,26 @@ class PropertyWindow(tk.Toplevel):
         names = [p["name"] + ("（自己）" if p["is_self"] else "") for p in people]
         col_count = 1 + len(names)
 
+        # 先按「列宽 × 人数」估一个宽度再布局；布局完用内容真实需求宽校正，
+        # 因为成员名会撑宽 uniform 列，估算值可能偏小导致最右列被切。
         width = self.NAME_WIDTH + self.PERSON_WIDTH * len(names) + 72
         self._place_on_master(width)
         self._configure_cols(self.content, col_count)
 
+        # 全部单元格放在同一个栅格（self.content）上：表头 / 26 个属性行 /
+        # 合计行都是它的 row，列宽由一次 columnconfigure 决定，任何一行都不会
+        # 因文字长短把某一列撑歪（R072）。
+        row_idx = 0
         # 表头：属性名称（浅蓝底蓝字）+ 各成员（白底、各自主色、加粗）
-        head_row = tk.Frame(self.content, bg=SHEET_GRID)
-        head_row.grid(row=0, column=0, columnspan=col_count, sticky="ew")
-        self._configure_cols(head_row, col_count)
-        for c in range(col_count):
-            head_row.columnconfigure(c, minsize=self.NAME_WIDTH if c == 0 else self.PERSON_WIDTH)
         for c in range(col_count):
             if c == 0:
                 bg, fg, text = SHEET_HEAD_NAME_BG, SHEET_HEAD_NAME_FG, "属性名称"
             else:
-                bg, fg, text = SHEET_CELL, PERSON_COLORS[(c - 1) % len(PERSON_COLORS)], names[c - 1]
-            self._grid_cell(head_row, 0, c, text, bg, fg, bold=True, size=11)
+                bg, fg = SHEET_CELL, PERSON_COLORS[(c - 1) % len(PERSON_COLORS)]
+                text = names[c - 1]
+            self._grid_cell(row_idx, c, text, bg, fg, bold=True, size=12)
+        row_idx += 1
 
-        row_idx = 1
         totals = [0] * len(names)
         for item in PROPERTY_ROWS:
             key, label, _group, _value, _unit, one_shot = item
@@ -667,14 +677,8 @@ class PropertyWindow(tk.Toplevel):
             else:
                 name_bg, name_fg = SHEET_BAND_PINK_BG, SHEET_BAND_PINK_FG
 
-            line = tk.Frame(self.content, bg=SHEET_GRID)
-            line.grid(row=row_idx, column=0, columnspan=col_count, sticky="ew")
-            self._configure_cols(line, col_count)
-            for c in range(col_count):
-                line.columnconfigure(c, minsize=self.NAME_WIDTH if c == 0 else self.PERSON_WIDTH)
-
             name_text = f"{label}  （%）" if _unit == "%" else label
-            self._grid_cell(line, 0, 0, name_text, name_bg, name_fg, anchor="center")
+            self._grid_cell(row_idx, 0, name_text, name_bg, name_fg)
 
             values = []
             for j, lm in enumerate(levels, start=1):
@@ -688,7 +692,7 @@ class PropertyWindow(tk.Toplevel):
                 # 满级只换绿底，数字仍用各列自己的颜色：与官网表一致
                 cell_bg = SHEET_FULL_BG if filled else SHEET_CELL
                 cell_fg = PERSON_COLORS[(j - 1) % len(PERSON_COLORS)]
-                cell = self._grid_cell(line, 0, j, text, cell_bg, cell_fg,
+                cell = self._grid_cell(row_idx, j, text, cell_bg, cell_fg,
                                        bold=True, size=13)
                 values.append(cell)
             self.property_rows.append({
@@ -698,18 +702,24 @@ class PropertyWindow(tk.Toplevel):
             row_idx += 1
 
         # 合计行：标签红字，数值与各成员列同色
-        total_row = tk.Frame(self.content, bg=SHEET_GRID)
-        total_row.grid(row=row_idx, column=0, columnspan=col_count, sticky="ew")
-        self._configure_cols(total_row, col_count)
-        for c in range(col_count):
-            total_row.columnconfigure(c, minsize=self.NAME_WIDTH if c == 0 else self.PERSON_WIDTH)
-        self._grid_cell(total_row, 0, 0, "合计：", SHEET_CELL, SHEET_TOTAL_FG, bold=True, size=12)
+        self._grid_cell(row_idx, 0, "合计：", SHEET_CELL, SHEET_TOTAL_FG, bold=True, size=12)
         self.total_cells = []
         for j, value in enumerate(totals, start=1):
-            cell = self._grid_cell(total_row, 0, j, str(value), SHEET_CELL,
-                                   PERSON_COLORS[(j - 1) % len(PERSON_COLORS)], bold=True, size=12)
+            cell = self._grid_cell(row_idx, j, str(value), SHEET_CELL,
+                                   PERSON_COLORS[(j - 1) % len(PERSON_COLORS)],
+                                   bold=True, size=12)
             self.total_cells.append(cell)
         row_idx += 1
+
+        # 行高交给行内容；每行等重（不 weight），行距由 Label 的 pady 撑开
+        for r in range(row_idx):
+            self.content.rowconfigure(r, weight=0)
+
+        # 用真实需求宽校正窗口宽度：滚动条 10px + 左右各 S4 内边距
+        self.update_idletasks()
+        need = self.content.winfo_reqwidth() + 10 + S4 * 2
+        if need > width:
+            self._place_on_master(need)
 
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
 

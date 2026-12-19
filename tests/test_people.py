@@ -218,18 +218,45 @@ class TestPeopleGui(unittest.TestCase):
         self.assertIn("属性名称", texts)
         self.assertIn("合计：", texts)
 
+    def test_property_window_columns_align_across_rows(self):
+        """表头/数据/合计行共用同一栅格：同一列在所有行上 x 坐标必须一致。
+
+        回归：曾把每行做成独立 Frame 各自 columnconfigure，表头「猪猪（自己）」
+        比数据列的「8」宽，把表头那列撑大，整张表逐列错位（R071）。
+        """
+        self.app._show_property_window()
+        win = self.app._property_window
+        win.update_idletasks()
+        rows = [win.property_rows[0]["values"][0].master.master,
+                win.property_rows[-1]["values"][0].master.master,
+                win.total_cells[0].master.master]
+        # 所有单元格 Frame 都是 content 的直接子控件 ⇒ 同一个栅格里的不同 row
+        for parent in rows:
+            self.assertIs(parent, win.content,
+                          "每行不应再套独立 Frame，否则列宽各自计算会错位")
+        # 成员列进同一个 uniform 组且等宽
+        for c in range(1, 1 + len(self.app.identities)):
+            info = win.content.columnconfigure(c)
+            self.assertEqual(info.get("uniform"), "person", f"第 {c} 列应在 uniform 组内")
+
+    def test_property_window_width_covers_longest_name(self):
+        """窗口宽度按内容真实需求校正：最右列（含「Sniper」等长名）不能被切掉。"""
+        self.app._show_property_window()
+        win = self.app._property_window
+        win.update_idletasks()
+        self.assertGreaterEqual(win.content.winfo_width(),
+                               win.content.winfo_reqwidth(),
+                               "内容宽度不足以容纳全部列，最右列会被截断")
+
     def test_property_window_uses_sheet_palette(self):
         """配色 1:1 还原官网表：黄/粉分带 + 满级绿底，数字用各列主色。"""
         from dota_stats import theme
         self.app._show_property_window()
         win = self.app._property_window
         first = win.property_rows[0]
-        name_cells = [c for c in win.content.winfo_children()[1].winfo_children()]
-        self.assertTrue(name_cells)
-        yellow = win.property_rows[0]["values"][0].master.master
-        self.assertEqual(yellow.cget("bg"), theme.SHEET_GRID)  # 外层是网格线
-        # 名称格底色落在黄带上
+        # 名称格底色落在黄带上（单元格 Frame 是格子，外层才是网格线）
         self.assertEqual(first["band"], "yellow")
+        self.assertEqual(first["values"][0].master.cget("bg"), theme.SHEET_GRID)
         # 未加点空格用白底，满级用绿底
         self.assertEqual(win.property_rows[0]["values"][0].cget("bg"), theme.SHEET_CELL)
         uid = self.app.identities[0]["uid"]
