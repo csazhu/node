@@ -1,8 +1,17 @@
 {
-  "version": "1.2.4",
+  "version": "1.2.5",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.2.5",
+      "date": "2026-12-19",
+      "items": [
+        "「属性对比」窗口按官网存档属性表一比一还原配色：即时块黄底、逐级块粉底、额外技能点橙底、满级 8 绿底、表头浅蓝、纯黑细网格",
+        "26 项属性改为按官网顺序平铺成一张表，不再分三类折叠，从上往下一屏扫完",
+        "每人一列且数字用各自的主色（红 / 紫 / 蓝），末行新增「合计」= 该成员已加点数总和"
+      ]
+    },
     {
       "version": "1.2.4",
       "date": "2026-12-18",
