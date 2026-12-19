@@ -528,6 +528,40 @@ class TestGuiBehaviour(unittest.TestCase):
             for col in ("time", "hero", "bp", "kda"):
                 self.assertEqual(tree.column(col, "stretch"), 1, col)
 
+    def test_recent_difficulty_filter(self):
+        """近期战绩新增难度筛选：默认全部，选中某难度只显示该难度。"""
+        from dota_stats.ui_build import RECENT_ALL_DIFF
+        self.app.rows = [make_row("影魔", bp=100, difficulty="N8"),
+                         make_row("幻刺", bp=200, difficulty="N7"),
+                         make_row("火枪", bp=300, difficulty="N8")]
+        self.app.rec_diff_var.set(RECENT_ALL_DIFF)
+        self.app.apply_filter()
+        self.assertEqual(len(self.app.tree.get_children()), 3, "默认全部难度")
+        self.app.rec_diff_var.set("N8")
+        self.app.apply_filter()
+        self.assertEqual(self.col_values("difficulty"), ["N8", "N8"])
+        self.app.rec_diff_var.set("N7")
+        self.app.apply_filter()
+        self.assertEqual(self.col_values("hero"), ["幻刺"])
+        # 排名随筛选结果重新从 1 编号
+        self.assertEqual(self.col_values("rank"), ["1"])
+
+    def test_difficulty_filter_reset_by_reset_query(self):
+        """「重置查询」把近期难度复位到全部，不影响最佳战绩自己的 N8 默认。"""
+        from dota_stats.ui_build import RECENT_ALL_DIFF
+        self.app.rec_diff_var.set("N6")
+        self.app._reset_query()
+        self.assertEqual(self.app.rec_diff_var.get(), RECENT_ALL_DIFF)
+        self.assertEqual(self.app.best_diff_var.get(), "N8", "最佳战绩默认难度不被重置")
+
+    def test_filter_bars_have_no_text_labels(self):
+        """筛选条不再带「英雄」「难度」文字标签，下拉选项本身自解释。"""
+        for bar in (self.app.hero_filter.master, self.app.best_diff.master):
+            texts = [w.cget("text") for w in bar.winfo_children()
+                     if isinstance(w, A.tk.Label)]
+            self.assertNotIn("英雄", texts)
+            self.assertNotIn("难度", texts)
+
     def test_recent_rank_column_renumbers_after_sort(self):
         """近期战绩时间后面有排名列：从 1 连续编号，每次重排都从 1 重新开始。"""
         self.app.rows = [make_row("甲", bp=300), make_row("乙", bp=100),

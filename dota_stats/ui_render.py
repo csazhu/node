@@ -6,6 +6,7 @@ from tkinter import ttk
 from datetime import datetime, timedelta
 from .domain import MEMBER_BASE, MEMBER_STEP, SORT_KEYS, WARRIOR_BASE, WARRIOR_STEP, fmt_duration, level_cum, level_from_exp
 from .identity import ALL_PEOPLE
+from .ui_build import RECENT_ALL_DIFF
 from .theme import ACCENT, ACCENT_SOFT, BG, BTN_HOVER, DANGER, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S2, TEXT
 
 
@@ -640,6 +641,10 @@ class UIRenderMixin:
         self._month_filter = ALL_PEOPLE
         self.day_filter_var.set(ALL_PEOPLE)
         self.month_filter_var.set(ALL_PEOPLE)
+        # 近期战绩的难度筛选一并复位到「全部」；最佳战绩有自己默认 N8 的口径，不动
+        rec_diff = getattr(self, "rec_diff_var", None)
+        if rec_diff is not None:
+            rec_diff.set(RECENT_ALL_DIFF)
         self._render_days()
         self._render_months()
         self.apply_filter()
@@ -909,12 +914,17 @@ class UIRenderMixin:
         self._hero_blur("best", self.best_hero_filter, event)
 
     def apply_filter(self):
-        """近期战绩：按「已选中」的英雄与成员筛选 + 三态排序。"""
+        """近期战绩：按「已选中」的英雄、成员与难度筛选 + 三态排序。"""
         q = self.hero_selected.get("recent", self.ALL_HEROES)
         rows = self._who_filtered(self.rows, "recent")
         if q and q != self.ALL_HEROES:
             ql = q.lower()
             rows = [r for r in rows if ql in r["hero"].lower()]
+        # 难度筛选：默认「全部」不过滤；对齐最佳战绩的 N6/N7/N8 口径
+        diff = getattr(self, "rec_diff_var", None)
+        diff = diff.get() if diff is not None else RECENT_ALL_DIFF
+        if diff and diff != RECENT_ALL_DIFF:
+            rows = [r for r in rows if r.get("difficulty") == diff]
         self._fill_tree(self.tree, rows, self.sort_col, self.sort_state)
         self._update_headings()
 
