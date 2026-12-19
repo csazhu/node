@@ -513,11 +513,9 @@ class UIBuildMixin:
         self.lbl_sort_hint = ttk.Label(rec_bar, text="点击可排序", style="Chip.TLabel")
         # 当前「已选中并生效」的英雄：仅打字时它不变，选中后才高亮
         self.lbl_hero_hint = ttk.Label(rec_bar, text="全部英雄", style="Chip.TLabel")
-        # 筛选控件从右往左依次 pack，视觉顺序为：重置查询 | 玩家 | 难度 | 英雄
-        # 与最佳战绩同一套顺序与宽度，两个页签看起来是一致的一套工具栏。
-        ttk.Button(rec_bar, text="重置查询", style="Ghost.TButton",
-                   command=self._reset_query).pack(side="right", padx=(0, S2))
-        self._build_who_filter(rec_bar, "recent")
+        # 筛选控件都用 side="right" 从右往左排，pack 顺序与视觉顺序相反。
+        # 目标视觉顺序（与最佳战绩同一套）：重置查询 | 全部英雄 | 全部玩家 | 难度，
+        # 即难度在下拉里排第三个、重置查询站在所有下拉框左侧。
         # 难度筛选：不加「难度」文字标签，选项本身已自解释
         self.rec_diff_var = tk.StringVar(value=RECENT_ALL_DIFF)
         self.rec_diff = ttk.Combobox(
@@ -526,6 +524,7 @@ class UIBuildMixin:
         )
         self.rec_diff.pack(side="right", padx=(0, S2))
         self.rec_diff.bind("<<ComboboxSelected>>", lambda e: self.apply_filter())
+        self._build_who_filter(rec_bar, "recent")
         # 英雄筛选两阶段：输入只收窄下拉候选，从下拉选中后才筛表（觉醒/非觉醒同一英雄）
         self.hero_filter_var = tk.StringVar(value="全部英雄")
         self.hero_filter = ttk.Combobox(
@@ -540,6 +539,9 @@ class UIBuildMixin:
         # 回车延迟确认（避开输入法上屏）；失焦时只清无意义的半截搜索词
         self.hero_filter.bind("<Return>", self._on_recent_hero_return)
         self.hero_filter.bind("<FocusOut>", self._on_recent_hero_blur)
+        # 重置查询放在下拉框前面（最左）
+        ttk.Button(rec_bar, text="重置查询", style="Ghost.TButton",
+                   command=self._reset_query).pack(side="right", padx=(0, S2))
 
         tree_wrap = tk.Frame(rec_tab, bg=LINE, padx=1, pady=1)
         tree_wrap.grid(row=1, column=0, sticky="nsew")
@@ -582,10 +584,8 @@ class UIBuildMixin:
         # 提示条保留对象但不显示（同近期战绩）
         self.lbl_best_sort_hint = ttk.Label(best_bar, text="点击可排序", style="Chip.TLabel")
         self.lbl_best_hero_hint = ttk.Label(best_bar, text="全部英雄", style="Chip.TLabel")
-        # 与近期战绩同一套顺序与宽度：重置查询 | 玩家 | 难度 | 英雄
-        ttk.Button(best_bar, text="重置查询", style="Ghost.TButton",
-                   command=self._reset_query).pack(side="right", padx=(0, S2))
-        self._build_who_filter(best_bar, "best")
+        # 与近期战绩同一套顺序与宽度，视觉：重置查询 | 全部英雄 | 全部玩家 | 难度。
+        # side="right" 下 pack 顺序与视觉顺序相反，故难度先 pack、重置按钮最后 pack。
         # 难度筛选：默认 N8（n6/n7/n8 每个难度各取该英雄用时最短一条）；不加文字标签
         self.best_diff_var = tk.StringVar(value="N8")
         self.best_diff = ttk.Combobox(
@@ -594,6 +594,7 @@ class UIBuildMixin:
         )
         self.best_diff.pack(side="right", padx=(0, S2))
         self.best_diff.bind("<<ComboboxSelected>>", lambda e: self._render_best())
+        self._build_who_filter(best_bar, "best")
         # 英雄搜索框：与近期战绩同款两阶段筛选，同样按「已选中」的英雄过滤；不加文字标签
         self.best_hero_filter_var = tk.StringVar(value="全部英雄")
         self.best_hero_filter = ttk.Combobox(
@@ -606,6 +607,9 @@ class UIBuildMixin:
         self.best_hero_filter.bind("<KeyRelease>", self._on_best_hero_typing)
         self.best_hero_filter.bind("<Return>", self._on_best_hero_return)
         self.best_hero_filter.bind("<FocusOut>", self._on_best_hero_blur)
+        # 重置查询放在下拉框前面（最左）
+        ttk.Button(best_bar, text="重置查询", style="Ghost.TButton",
+                   command=self._reset_query).pack(side="right", padx=(0, S2))
 
         best_wrap = tk.Frame(best_tab, bg=LINE, padx=1, pady=1)
         best_wrap.grid(row=1, column=0, sticky="nsew")

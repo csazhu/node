@@ -593,6 +593,37 @@ class TestGuiBehaviour(unittest.TestCase):
             self.assertEqual(len(combos), 3, "应为玩家 / 难度 / 英雄三个下拉，不能多也不能少")
             self.assertIn(diff, combos)
 
+    def test_filter_bar_visual_order(self):
+        """筛选条视觉顺序：重置查询在最左，难度是第三个下拉（最右）。
+
+        用控件实际 x 坐标判定，不靠 pack 调用顺序猜——side="right" 下 pack 顺序
+        与视觉顺序相反，写错了看不出来。未选中的 Notebook 页签子控件不会映射、
+        winfo_x 恒为 0，所以每测一页都要先切过去。
+        """
+        def ordered(bar, diff):
+            bar.update_idletasks()
+            self.root.update()
+            items = []
+            for w in bar.winfo_children():
+                if isinstance(w, A.ttk.Button):
+                    items.append((w.winfo_x(), "reset"))
+                elif isinstance(w, A.ttk.Combobox):
+                    if w is diff:
+                        items.append((w.winfo_x(), "diff"))
+                    elif w in (self.app.hero_filter, self.app.best_hero_filter):
+                        items.append((w.winfo_x(), "hero"))
+                    else:
+                        items.append((w.winfo_x(), "who"))
+            items.sort()
+            return [name for _x, name in items]
+
+        for index, diff in ((0, self.app.rec_diff), (1, self.app.best_diff)):
+            self.app.rec_nb.select(index)
+            self.root.update()
+            self.assertEqual(ordered(diff.master, diff),
+                             ["reset", "hero", "who", "diff"],
+                             f"第 {index} 页顺序应为 重置查询|英雄|玩家|难度")
+
     def test_all_people_label_is_all_players(self):
         """玩家筛选的「全部」文案是「全部玩家」，不是裸「全部」。"""
         self.assertEqual(identity.ALL_PEOPLE, "全部玩家")
