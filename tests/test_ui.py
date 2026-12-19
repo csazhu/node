@@ -514,6 +514,20 @@ class TestGuiBehaviour(unittest.TestCase):
         self.assertEqual(bps, ["+100", "+300"], "第一下升序：100 在前、300 在后")
         self.assertEqual(str(self.app.lbl_sort_hint.cget("text")), "排序：勇士积分 ▲")
 
+    def test_short_columns_are_equal_and_not_stretched(self):
+        """排名 / 玩家 / 难度三列等宽且不随窗口拉伸：内容都短，宽度留给长列。"""
+        from dota_stats.ui_build import SHORT_COL_WIDTH, SHORT_COLS
+        for tree in (self.app.tree, self.app.best_tree):
+            widths = {col: tree.column(col, "width") for col in SHORT_COLS}
+            self.assertEqual(set(widths.values()), {SHORT_COL_WIDTH},
+                             f"三列宽度应完全一致：{widths}")
+            for col in SHORT_COLS:
+                self.assertEqual(tree.column(col, "stretch"), 0,
+                                 f"{col} 必须关掉 stretch，否则会被 Treeview 撑宽")
+            # 长内容列照常拉伸，把省下来的宽度吃满
+            for col in ("time", "hero", "bp", "kda"):
+                self.assertEqual(tree.column(col, "stretch"), 1, col)
+
     def test_recent_rank_column_renumbers_after_sort(self):
         """近期战绩时间后面有排名列：从 1 连续编号，每次重排都从 1 重新开始。"""
         self.app.rows = [make_row("甲", bp=300), make_row("乙", bp=100),

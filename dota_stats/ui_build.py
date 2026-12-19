@@ -6,6 +6,15 @@ from .identity import ALL_PEOPLE
 from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _divider
 
 
+# 战绩表里「排名 / 玩家 / 难度」三列统一宽度：内容都短（1~2 位数字、2~4 字
+# 名字、N6~N8）。64px 的算法：表头 9 号 bold「排名」24px + 表头 padding 8px +
+# 排序箭头 ▲ 约 10px ≈ 42px；数据 10 号 4 字名「归海碧空」52px + 内边距 8px = 60px。
+SHORT_COL_WIDTH = 64
+# 这三列关掉 stretch：Treeview 默认把多余宽度按比例摊给所有列，不关的话
+# 上面设的 64px 会被撑到 80+，「窄一些」就落不了地；其余长内容列照常拉伸。
+SHORT_COLS = ("rank", "who", "difficulty")
+
+
 class UIBuildMixin:
 
     def _build_ui(self):
@@ -466,12 +475,14 @@ class UIBuildMixin:
         right.columnconfigure(0, weight=1)
 
         # 玩家列紧跟时间列；排名列紧跟在时间之后，按当前排序从 1 重新编号
+        # 排名 / 难度 / 玩家 三列内容都短（1~2 位数字、N6~N8、2~4 字名字），
+        # 统一收窄成同一宽度，把空间让给时间、英雄、积分等长内容列。
         cols = ("time", "rank", "who", "difficulty", "hero", "duration", "bp", "kda")
         headers = (
             ("time", "时间", 136),
-            ("rank", "排名", 48),
-            ("who", "玩家", 96),
-            ("difficulty", "难度", 42),
+            ("rank", "排名", SHORT_COL_WIDTH),
+            ("who", "玩家", SHORT_COL_WIDTH),
+            ("difficulty", "难度", SHORT_COL_WIDTH),
             ("hero", "英雄", 96),
             ("duration", "时长", 52),
             ("bp", "勇士积分", 68),
@@ -527,7 +538,8 @@ class UIBuildMixin:
                 self.tree.heading(col, text=text)
             else:
                 self.tree.heading(col, text=text, command=lambda c=col: self._on_sort(c))
-            self.tree.column(col, width=w, anchor="center")
+            self.tree.column(col, width=w, minwidth=w, stretch=col not in SHORT_COLS,
+                             anchor="center")
         self.tree.grid(row=0, column=0, sticky="nsew")
         self._style_tree(self.tree)
         vsb = ttk.Scrollbar(
@@ -592,7 +604,8 @@ class UIBuildMixin:
                 self.best_tree.heading(col, text=text)
             else:
                 self.best_tree.heading(col, text=text, command=lambda c=col: self._on_best_sort(c))
-            self.best_tree.column(col, width=w, anchor="center")
+            self.best_tree.column(col, width=w, minwidth=w,
+                                  stretch=col not in SHORT_COLS, anchor="center")
         self.best_tree.grid(row=0, column=0, sticky="nsew")
         self._style_tree(self.best_tree)
         bvsb = ttk.Scrollbar(
