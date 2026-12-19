@@ -22,6 +22,19 @@ def fmt_duration(sec):
     return f"{m}:{s:02d}"
 
 
+def fmt_gap(value):
+    """概览卡「距 N 级还差」的缺口数值：4 位及以上不带千分位逗号。
+
+    这个数字已经在 18 号大字号里，逗号会挤占宽度、也割裂数字本身；
+    1000 以上统一写成 6642 / 52000 这样连写。
+    """
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return str(value)
+    return f"{n:,}" if abs(n) < 1000 else str(n)
+
+
 # ================= 战绩表排序键 =================
 def _difficulty_sort_key(r):
     """N1~N8 按难度数字排，「自定义」排在数字难度之后。"""

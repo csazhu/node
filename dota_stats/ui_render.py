@@ -4,7 +4,7 @@ import math
 import tkinter as tk
 from tkinter import ttk
 from datetime import datetime, timedelta
-from .domain import MEMBER_BASE, MEMBER_STEP, SORT_KEYS, WARRIOR_BASE, WARRIOR_STEP, fmt_duration, level_cum, level_from_exp
+from .domain import MEMBER_BASE, MEMBER_STEP, SORT_KEYS, WARRIOR_BASE, WARRIOR_STEP, fmt_duration, fmt_gap, level_cum, level_from_exp
 from .identity import ALL_DATES, ALL_PEOPLE
 from .ui_build import ALL_DIFF, DIFF_LEVELS, RECENT_ALL_DIFF
 from .theme import ACCENT, ACCENT_SOFT, BG, BTN_HOVER, DANGER, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S2, TEXT
@@ -500,7 +500,8 @@ class UIRenderMixin:
                     cells[2][2].config(text="")
                 else:
                     cells[2][1].config(text=f"距 {p['seasonLevel'] + 1} 级还差")
-                    cells[2][2].config(text=f"{need:,}")
+                    # 4 位以上不写千分位逗号，大字号下数字更紧凑（domain.fmt_gap）
+                    cells[2][2].config(text=fmt_gap(need))
             else:
                 cells[2][0].config(text="— 级")
                 cells[2][1].config(text=EMPTY)
@@ -514,7 +515,7 @@ class UIRenderMixin:
                     cells[3][2].config(text="")
                 else:
                     cells[3][1].config(text=f"距 {p['memberLevel'] + 1} 级还差")
-                    cells[3][2].config(text=f"{need:,}")
+                    cells[3][2].config(text=fmt_gap(need))
             else:
                 cells[3][0].config(text="— 级")
                 cells[3][1].config(text=EMPTY)

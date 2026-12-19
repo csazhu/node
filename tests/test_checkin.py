@@ -148,7 +148,8 @@ class TestOverviewCardRows(unittest.TestCase):
         member = self.app._card_slots[0][3]
         # 「距 79 级还差」用灰小字，数值单独一格
         self.assertEqual(season[1].cget("text"), "距 79 级还差")
-        self.assertEqual(season[2].cget("text"), f"{self.app.profile['seasonNeed']:,}")
+        self.assertEqual(season[2].cget("text"),
+                         domain.fmt_gap(self.app.profile["seasonNeed"]))
         self.assertEqual(member[1].cget("text"), "距 23 级还差")
         for cell in (season[2], member[2]):
             self.assertEqual(cell.cget("style"), "CardSubNum.TLabel")
@@ -156,7 +157,25 @@ class TestOverviewCardRows(unittest.TestCase):
         font = str(style.lookup("CardSubNum.TLabel", "font"))
         self.assertIn("18", font, "缺口数值字号应为 18")
         self.assertEqual(style.lookup("CardSubNum.TLabel", "foreground"), theme.FULL,
-                         "缺口数值用满级金黄，比普通强调色更醒目")
+                         "缺口数值用满级金色，比普通强调色更醒目")
+
+    def test_gap_number_drops_thousands_separator_from_four_digits(self):
+        """缺口数值 4 位以上不带千分位逗号（1000 → 1000，不是 1,000）。"""
+        self.assertEqual(domain.fmt_gap(999), "999")
+        self.assertEqual(domain.fmt_gap(1000), "1000", "4 位起就不写逗号")
+        self.assertEqual(domain.fmt_gap(6642), "6642")
+        self.assertEqual(domain.fmt_gap(52000), "52000")
+        self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22,
+                                "seasonNextLevelPoint": 7800,
+                                "seasonCurrrentLevelPoint": 1158,
+                                "memberNextLevelPoint": 2050,
+                                "memberCurrentLevelPoint": 700,
+                                "checkInBoard": dict(BOARD)})
+        season = self.app._card_slots[0][2]
+        member = self.app._card_slots[0][3]
+        self.assertNotIn(",", season[2].cget("text"), "4 位缺口不能带逗号")
+        self.assertEqual(season[2].cget("text"), "6642", "7800-1158，四位连写")
+        self.assertEqual(member[2].cget("text"), "1350", "2050-700，四位连写")
 
     def test_card_hides_warning_after_checkin(self):
         """已签到不再显示黄字提醒，改成绿色的「今日 N 分」。"""
