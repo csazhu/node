@@ -1,4 +1,4 @@
-"""属性加点表：与网站 / 游戏同一套 26 项属性，按原顺序展示。
+"""属性加点表：与网站 / 游戏同一套 26 项属性，按官网表格顺序展示。
 
 接口 /api/player/{uid}/info?include=member,property 返回
 properties: [{"name": ..., "level": ...}]，只列 level>0 的属性。
@@ -7,17 +7,18 @@ properties: [{"name": ..., "level": ...}]，只列 level>0 的属性。
 PROPERTY_MAX_LEVEL = 8
 
 # (接口属性名, 中文名, 分组, 每级数值, 单位, 是否一次点满)
+# 顺序与官网「存档属性」表一致：先移动/免疫等即时块，再逐级成长块，最后额外技能点。
 PROPERTY_ROWS = (
     ("property_cooldown_percentage", "冷却时间", "即时", 4, "%", False),
     ("property_movespeed_bonus_constant", "移动速度", "即时", 25, "", False),
+    ("property_ignore_movespeed_limit", "无视移速上限", "即时", 1, "", True),
+    ("property_slow_immune", "减速免疫", "即时", 1, "", True),
+    ("property_cannot_miss", "克敌机先", "即时", 1, "", True),
+    ("property_flying", "飞行状态", "即时", 1, "", True),
     ("property_bonus_vision", "额外视野", "即时", 50, "", False),
     ("property_aoe_bonus_constant_stacking", "作用范围", "即时", 15, "", False),
     ("property_health_regen_percentage", "最大生命回复", "即时", 0.3, "%", False),
     ("property_mana_regen_total_percentage", "最大魔法回复", "即时", 0.3, "%", False),
-    ("property_ignore_movespeed_limit", "无视移速上限", "即时", 1, "", True),
-    ("property_cannot_miss", "克敌机先", "即时", 1, "", True),
-    ("property_flying", "飞行状态", "即时", 1, "", True),
-    ("property_slow_immune", "减速免疫", "即时", 1, "", True),
     ("property_cast_range_bonus_stacking", "施法距离", "逐级", 25, "", False),
     ("property_spell_amplify_percentage", "技能增强", "逐级", 5, "%", False),
     ("property_status_resistance_stacking", "状态抗性", "逐级", 4, "%", False),
@@ -39,6 +40,18 @@ PROPERTY_ROWS = (
 
 # 加点窗口按三类展示：即时生效 / 逐级成长 / 一次点满的特殊能力。
 PROPERTY_GROUPS = ("即时生效", "逐级成长", "特殊能力")
+
+# 参考表（官网存档属性）的底色分带：即时块黄、逐级块粉、额外技能点橙。
+# 满级 8 的数值格另用绿色，与分带无关，见 theme.SHEET_FULL_BG。
+BAND_YELLOW, BAND_PINK, BAND_ORANGE = "yellow", "pink", "orange"
+
+
+def band_of(row):
+    """属性行 → 底色分带（yellow / pink / orange），用于还原官网表格配色。"""
+    key = row[0]
+    if key == "property_skill_points_bonus":
+        return BAND_ORANGE
+    return BAND_YELLOW if row[2] == "即时" else BAND_PINK
 
 
 def property_group(row):

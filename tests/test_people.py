@@ -197,21 +197,59 @@ class TestPeopleGui(unittest.TestCase):
                 "durationText": "20:00", "durationSec": 1200, "battlePoints": 100,
                 "kills": 1, "deaths": 2, "assists": 3, "who": "自己"}
 
-    def test_property_window_groups_all_people_with_large_font(self):
+    def test_property_window_lays_out_all_properties_in_one_table(self):
+        """属性窗口按官网原表平铺：26 行一张表，浅色配色，末尾带合计行。"""
         self.app._show_property_window()
         win = self.app._property_window
-        self.assertEqual([lbl.cget("text").split("  ·")[0] for lbl in win.group_labels],
-                         list(properties.PROPERTY_GROUPS))
         self.assertEqual(len(win.property_rows), len(properties.PROPERTY_ROWS))
-        self.assertEqual(sum(r["group"] == "特殊能力" for r in win.property_rows), 4)
+        self.assertEqual(sum(r["band"] == "yellow" for r in win.property_rows), 10)
+        self.assertEqual(sum(r["band"] == "pink" for r in win.property_rows), 15)
+        self.assertEqual(sum(r["band"] == "orange" for r in win.property_rows), 1)
         texts = []
-        for section in win.content.winfo_children():
-            for child in section.winfo_children():
-                if isinstance(child, A.tk.Label):
-                    texts.append(child.cget("text"))
+        for child in win.content.winfo_children():
+            for sub in child.winfo_children():
+                if isinstance(sub, A.tk.Label):
+                    texts.append(sub.cget("text"))
+                else:
+                    for lbl in sub.winfo_children():
+                        if isinstance(lbl, A.tk.Label):
+                            texts.append(lbl.cget("text"))
         self.assertIn("自己（自己）", texts)
-        self.assertIn("属性", texts)
-        self.assertIn("12", win.property_rows[0]["values"][0].cget("font"))
+        self.assertIn("属性名称", texts)
+        self.assertIn("合计：", texts)
+
+    def test_property_window_uses_sheet_palette(self):
+        """配色 1:1 还原官网表：黄/粉分带 + 满级绿底，数字用各列主色。"""
+        from dota_stats import theme
+        self.app._show_property_window()
+        win = self.app._property_window
+        first = win.property_rows[0]
+        name_cells = [c for c in win.content.winfo_children()[1].winfo_children()]
+        self.assertTrue(name_cells)
+        yellow = win.property_rows[0]["values"][0].master.master
+        self.assertEqual(yellow.cget("bg"), theme.SHEET_GRID)  # 外层是网格线
+        # 名称格底色落在黄带上
+        self.assertEqual(first["band"], "yellow")
+        # 未加点空格用白底，满级用绿底
+        self.assertEqual(win.property_rows[0]["values"][0].cget("bg"), theme.SHEET_CELL)
+        uid = self.app.identities[0]["uid"]
+        storage.save_snapshot(self.app.db_path, uid, "info", json.dumps(
+            {"properties": [{"name": "property_lifesteal", "level": 8}]}))
+        win._reload()
+        cell = [r["values"][0] for r in win.property_rows
+                if r["key"] == "property_lifesteal"][0]
+        self.assertEqual(cell.cget("bg"), theme.SHEET_FULL_BG)
+        self.assertEqual(cell.cget("fg"), theme.PERSON_COLORS[0])
+
+    def test_property_window_total_row_sums_levels(self):
+        """合计行 = 各成员已加点数之和，按列着色。"""
+        uid = self.app.identities[0]["uid"]
+        storage.save_snapshot(self.app.db_path, uid, "info", json.dumps(
+            {"properties": [{"name": "property_lifesteal", "level": 8},
+                            {"name": "property_evasion_constant", "level": 3}]}))
+        self.app._show_property_window()
+        win = self.app._property_window
+        self.assertEqual(win.total_cells[0].cget("text"), "11")
 
     def test_property_window_mousewheel_scrolls_own_canvas(self):
         self.app._show_property_window()
@@ -241,9 +279,8 @@ class TestPeopleGui(unittest.TestCase):
             win.destroy()
 
     def test_property_window_full_level_uses_unified_highlight(self):
-        """满级 8 用统一醒目金黄底/字，三人都一样；非满级不套用。"""
+        """满级 8 统一用绿底（SHEET_FULL_BG），非满级不套用。"""
         from dota_stats import theme
-        # 给第一位成员造满级属性，其余成员保持 0 级
         uid = self.app.identities[0]["uid"]
         full = "property_cooldown_percentage"
         storage.save_snapshot(self.app.db_path, uid, "info", json.dumps(
@@ -252,14 +289,12 @@ class TestPeopleGui(unittest.TestCase):
         win = self.app._property_window
         full_cells = [r["values"][0] for r in win.property_rows if r["key"] == full]
         for cell in full_cells:
-            self.assertTrue(cell["text"] in ("8", "已激活"))
-            self.assertEqual(cell.cget("bg"), theme.FULL_BG)
-            self.assertEqual(cell.cget("fg"), theme.FULL)
-            self.assertIn("13", cell.cget("font"))
-        # 未满级单元格保持普通前景，不用满级色
+            self.assertEqual(cell.cget("text"), "8")
+            self.assertEqual(cell.cget("bg"), theme.SHEET_FULL_BG)
+            self.assertEqual(cell.cget("fg"), theme.PERSON_COLORS[0])
         low = [r["values"][0] for r in win.property_rows
                if r["key"] == "property_movespeed_bonus_constant"][0]
-        self.assertNotEqual(low.cget("bg"), theme.FULL_BG)
+        self.assertNotEqual(low.cget("bg"), theme.SHEET_FULL_BG)
 
 
 if __name__ == "__main__":

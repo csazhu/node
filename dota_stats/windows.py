@@ -7,9 +7,55 @@ from tkinter import filedialog, ttk
 from datetime import datetime
 from .config import APP_VERSION
 from .identity import KNOWN_NAMES
-from .properties import PROPERTY_MAX_LEVEL, display_level, grouped_rows, level_map
+from .properties import (
+    BAND_ORANGE,
+    BAND_YELLOW,
+    PROPERTY_MAX_LEVEL,
+    PROPERTY_ROWS,
+    band_of,
+    level_map,
+)
 import storage
-from .theme import ACCENT, ACCENT_HOVER, BG, FAINT, FULL, FULL_BG, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _changelog_metrics, _render_changelog
+from .theme import (
+    ACCENT,
+    ACCENT_HOVER,
+    BG,
+    FAINT,
+    FULL,
+    FULL_BG,
+    FONT_UI,
+    LINE,
+    MUTED,
+    PANEL,
+    PANEL_SOFT,
+    PERSON_COLORS,
+    S1,
+    S2,
+    S3,
+    S4,
+    S5,
+    SHEET_BAND_ORANGE_BG,
+    SHEET_BAND_ORANGE_FG,
+    SHEET_BAND_PINK_BG,
+    SHEET_BAND_PINK_FG,
+    SHEET_BAND_YELLOW_BG,
+    SHEET_BAND_YELLOW_FG,
+    SHEET_BG,
+    SHEET_BTN_BG,
+    SHEET_BTN_HOVER,
+    SHEET_CELL,
+    SHEET_FULL_BG,
+    SHEET_GRID,
+    SHEET_HEAD_NAME_BG,
+    SHEET_HEAD_NAME_FG,
+    SHEET_MUTED,
+    SHEET_TEXT,
+    SHEET_TOTAL_FG,
+    SUCCESS,
+    TEXT,
+    _changelog_metrics,
+    _render_changelog,
+)
 from .updater import new_changelog_entries
 
 
@@ -477,55 +523,56 @@ class ImportWindow(tk.Toplevel):
 
 
 class PropertyWindow(tk.Toplevel):
-    """三人最新加点对比：按类别分组、大字号，属性名固定、每人一列并排。"""
+    """属性对比表：1:1 还原官网「存档属性」表的配色与结构。
 
-    # 属性名最长「攻击距离（仅远程英雄）」11 字，196px 足够；数值只有 0~8 的
-    # 个位数或「已激活」，112px 足够。列宽按内容收紧，窗口不再大片留白。
-    NAME_WIDTH = 196
-    PERSON_WIDTH = 112
+    配色全部取自截图逐像素取样（theme.SHEET_*）：即时块黄底、逐级块粉底、
+    额外技能点橙底、满级 8 绿底、表头浅蓝、纯黑细网格；每人一列且数值用各自
+    的主色（红/紫/蓝），末行给出合计。属性按官网原表顺序平铺，不再分组折叠，
+    一屏从上到下扫完即可对比。
+    """
+
+    NAME_WIDTH = 208      # 「攻击距离（仅远程英雄）」11 字，留足边距
+    PERSON_WIDTH = 96
+    HEAD_HEIGHT = 1       # 表头行高由 padding 撑开
+    ROW_PADY = 7          # 每行上下内边距，行高约 30px，与截图比例接近
 
     def __init__(self, master, app):
         super().__init__(master)
         self.app = app
-        self.title("最新加点对比")
-        self.configure(bg=BG)
+        self.title("属性对比")
+        self.configure(bg=SHEET_BG)
         self.transient(master)
-        self.minsize(340, 240)  # 高度随主窗口，具体几何在 _place_on_master 统一设置
+        self.minsize(360, 260)
 
-        head = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S4, S5, S3))
+        head = tk.Frame(self, bg=SHEET_BG, padx=S4, pady=S2)
         head.pack(fill="x")
-        title_row = ttk.Frame(head, style="Dark.TFrame")
-        title_row.pack(fill="x")
-        tk.Frame(title_row, bg=ACCENT, width=3, height=22).pack(side="left", padx=(0, S2))
-        ttk.Label(title_row, text="最新加点对比", style="Head.TLabel").pack(side="left")
-        ttk.Button(title_row, text="刷新数据", style="Ghost.TButton",
-                   command=self._refresh).pack(side="right")
-        ttk.Label(
-            head,
-            text="数据来源：各成员 info 接口；金黄色 = 满级（8 级），三人统一高亮",
-            style="Muted.TLabel", wraplength=300,
-        ).pack(anchor="w", pady=(S2, 0))
+        tk.Label(head, text="属性对比", bg=SHEET_BG, fg=SHEET_TEXT,
+                 font=(FONT_UI, 14, "bold")).pack(side="left")
+        tk.Button(
+            head, text="刷新数据", command=self._refresh, font=(FONT_UI, 9),
+            bg=SHEET_BTN_BG, fg=SHEET_TEXT, activebackground=SHEET_BTN_HOVER,
+            relief="flat", bd=0, padx=10, pady=4, cursor="hand2",
+        ).pack(side="right")
+        tk.Label(
+            head, text="绿底 = 满级 8 · 合计 = 已加点数总和", bg=SHEET_BG,
+            fg=SHEET_MUTED, font=(FONT_UI, 9),
+        ).pack(side="right", padx=(0, S3))
 
-        body = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S2, S5, S2))
-        body.pack(fill="both", expand=True)
-        self.canvas = tk.Canvas(body, bg=BG, highlightthickness=0)
+        body = tk.Frame(self, bg=SHEET_BG)
+        body.pack(fill="both", expand=True, padx=S4, pady=(0, S2))
+        self.canvas = tk.Canvas(body, bg=SHEET_BG, highlightthickness=0)
         self.canvas.pack(side="left", fill="both", expand=True)
-        # 原生 Scrollbar 显式指定深色：clam 主题的浅色槽在深色窗口里很突兀。
         sb = tk.Scrollbar(body, orient="vertical", command=self.canvas.yview,
-                          bg=PANEL_SOFT, troughcolor=BG, activebackground=LINE,
+                          bg=SHEET_BTN_BG, troughcolor=SHEET_BG, activebackground=SHEET_BTN_HOVER,
                           highlightthickness=0, width=10)
         sb.pack(side="right", fill="y")
         self.canvas.configure(yscrollcommand=sb.set)
-        # 主窗口用 root.bind_all 处理滚轮，全局绑定位于 bindtags 的 "all" 层，
-        # 会先被子部件（Label/Frame）收到；只在 Canvas 上绑定时，鼠标停在属性
-        # 文字上滚轮就被全局处理器吞掉，窗口纹丝不动。绑定到 Toplevel 层并在
-        # 处理器里返回 break，才能覆盖所有子部件且阻止全局处理器抢事件。
+        # 滚轮必须绑在 Toplevel 层并返回 break：主窗口用 bind_all 处理滚轮，
+        # 只绑 Canvas 时鼠标停在属性 Label 上会被全局处理器吞掉（R066）。
         self.bind("<MouseWheel>", self._on_mousewheel)
         self.canvas.bind("<MouseWheel>", self._on_mousewheel)
-        self.content = tk.Frame(self.canvas, bg=BG)
-        self._content_win = self.canvas.create_window(
-            (0, 0), window=self.content, anchor="nw"
-        )
+        self.content = tk.Frame(self.canvas, bg=SHEET_BG)
+        self._content_win = self.canvas.create_window((0, 0), window=self.content, anchor="nw")
         self.content.bind(
             "<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all"))
         )
@@ -533,20 +580,25 @@ class PropertyWindow(tk.Toplevel):
             "<Configure>", lambda e: self.canvas.itemconfig(self._content_win, width=e.width)
         )
 
-        bar = ttk.Frame(self, style="Dark.TFrame", padding=(S5, S2, S5, S4))
+        bar = tk.Frame(self, bg=SHEET_BG, padx=S4, pady=S2)
         bar.pack(fill="x")
-        ttk.Button(bar, text="关闭", style="Ghost.TButton", command=self.destroy).pack(side="right")
+        tk.Button(
+            bar, text="关闭", command=self.destroy, font=(FONT_UI, 10),
+            bg=SHEET_BTN_BG, fg=SHEET_TEXT, activebackground=SHEET_BTN_HOVER,
+            relief="flat", bd=0, padx=16, pady=5, cursor="hand2",
+        ).pack(side="right")
+
+        # 保留给测试与外部读取的两份结构：分组标题与逐行单元格
         self.group_labels = []
         self.property_rows = []
         self._reload()
 
     def _on_mousewheel(self, event):
-        # 每次滚 3 行，与主窗口左列滚动手感一致；break 阻止 bind_all 的全局处理器
         self.canvas.yview_scroll(-3 if event.delta > 0 else 3, "units")
         return "break"
 
     def _configure_cols(self, widget, count):
-        """每个分组的表头/数据行都用同一套列宽，保证三人列垂直对齐。"""
+        """表头/数据行/合计行共用同一套列宽，保证三人列垂直对齐。"""
         for i in range(count):
             widget.columnconfigure(
                 i,
@@ -554,97 +606,115 @@ class PropertyWindow(tk.Toplevel):
                 weight=1 if i else 0,
             )
 
+    def _grid_cell(self, parent, row, col, text, bg, fg, bold=False, size=11,
+                   anchor="center", grid_color=SHEET_GRID):
+        """画一个带黑框的单元格：用 Frame 底色模拟 1px 网格线，内部再放 Label。"""
+        outer = tk.Frame(parent, bg=grid_color)
+        outer.grid(row=row, column=col, sticky="nsew", padx=(1 if col else 0, 0),
+                   pady=(2 if row else 0, 0))
+        label = tk.Label(
+            outer, text=text, bg=bg, fg=fg, anchor=anchor, justify="left",
+            font=(FONT_UI, size, "bold" if bold else "normal"),
+            padx=S2, pady=self.ROW_PADY,
+        )
+        label.pack(fill="both", expand=True, padx=(0, 1), pady=(0, 1))
+        return label
+
     def _reload(self):
         for w in self.content.winfo_children():
             w.destroy()
         self.group_labels = []
         self.property_rows = []
-        people = list(self.app.identities)[:3]
+
+        people = list(self.app.identities)
         levels = []
-        for p in people:
-            raw = storage.load_snapshot(self.app.db_path, p["uid"], "info")
+        for person in people:
+            raw = storage.load_snapshot(self.app.db_path, person["uid"], "info")
             try:
                 info = json.loads(raw) if raw else {}
             except (TypeError, ValueError):
                 info = {}
             levels.append(level_map(info))
-        names = [
-            f"{p['name']}{'（自己）' if p['is_self'] else ''}" for p in people
-        ]
+        names = [p["name"] + ("（自己）" if p["is_self"] else "") for p in people]
         col_count = 1 + len(names)
-        # 几何统一交给 _place_on_master：宽度按人数收紧，高度与主窗口一致并居中
-        width = self.NAME_WIDTH + self.PERSON_WIDTH * len(names) + 76
+
+        width = self.NAME_WIDTH + self.PERSON_WIDTH * len(names) + 72
         self._place_on_master(width)
         self._configure_cols(self.content, col_count)
-        row_idx = 0
-        for group_name, rows in grouped_rows():
-            section = tk.Frame(self.content, bg=PANEL_SOFT)
-            section.grid(row=row_idx, column=0, columnspan=col_count, sticky="ew",
-                         pady=(S3, 0))
-            tk.Frame(section, bg=ACCENT, width=3, height=18).pack(
-                side="left", padx=(S2, S2), pady=S2
-            )
-            title = tk.Label(
-                section, text=f"{group_name}  ·  {len(rows)} 项", bg=PANEL_SOFT,
-                fg=TEXT, font=(FONT_UI, 12, "bold"), anchor="w",
-            )
-            title.pack(side="left", pady=S2)
-            self.group_labels.append(title)
+
+        # 表头：属性名称（浅蓝底蓝字）+ 各成员（白底、各自主色、加粗）
+        head_row = tk.Frame(self.content, bg=SHEET_GRID)
+        head_row.grid(row=0, column=0, columnspan=col_count, sticky="ew")
+        self._configure_cols(head_row, col_count)
+        for c in range(col_count):
+            head_row.columnconfigure(c, minsize=self.NAME_WIDTH if c == 0 else self.PERSON_WIDTH)
+        for c in range(col_count):
+            if c == 0:
+                bg, fg, text = SHEET_HEAD_NAME_BG, SHEET_HEAD_NAME_FG, "属性名称"
+            else:
+                bg, fg, text = SHEET_CELL, PERSON_COLORS[(c - 1) % len(PERSON_COLORS)], names[c - 1]
+            self._grid_cell(head_row, 0, c, text, bg, fg, bold=True, size=11)
+
+        row_idx = 1
+        totals = [0] * len(names)
+        for item in PROPERTY_ROWS:
+            key, label, _group, _value, _unit, one_shot = item
+            band = band_of(item)
+            if band == BAND_ORANGE:
+                name_bg, name_fg = SHEET_BAND_ORANGE_BG, SHEET_BAND_ORANGE_FG
+            elif band == BAND_YELLOW:
+                name_bg, name_fg = SHEET_BAND_YELLOW_BG, SHEET_BAND_YELLOW_FG
+            else:
+                name_bg, name_fg = SHEET_BAND_PINK_BG, SHEET_BAND_PINK_FG
+
+            line = tk.Frame(self.content, bg=SHEET_GRID)
+            line.grid(row=row_idx, column=0, columnspan=col_count, sticky="ew")
+            self._configure_cols(line, col_count)
+            for c in range(col_count):
+                line.columnconfigure(c, minsize=self.NAME_WIDTH if c == 0 else self.PERSON_WIDTH)
+
+            name_text = f"{label}  （%）" if _unit == "%" else label
+            self._grid_cell(line, 0, 0, name_text, name_bg, name_fg, anchor="center")
+
+            values = []
+            for j, lm in enumerate(levels, start=1):
+                level = lm.get(key, 0)
+                totals[j - 1] += level
+                if one_shot:
+                    text = "" if level < PROPERTY_MAX_LEVEL else str(PROPERTY_MAX_LEVEL)
+                else:
+                    text = str(level) if level else ""
+                filled = level >= PROPERTY_MAX_LEVEL
+                # 满级只换绿底，数字仍用各列自己的颜色：与官网表一致
+                cell_bg = SHEET_FULL_BG if filled else SHEET_CELL
+                cell_fg = PERSON_COLORS[(j - 1) % len(PERSON_COLORS)]
+                cell = self._grid_cell(line, 0, j, text, cell_bg, cell_fg,
+                                       bold=True, size=13)
+                values.append(cell)
+            self.property_rows.append({
+                "key": key, "label": label, "group": _group,
+                "one_shot": one_shot, "values": values, "band": band,
+            })
             row_idx += 1
 
-            head_row = tk.Frame(self.content, bg=BG)
-            head_row.grid(row=row_idx, column=0, columnspan=col_count, sticky="ew")
-            self._configure_cols(head_row, col_count)
-            tk.Label(head_row, text="属性", bg=BG, fg=MUTED,
-                     font=(FONT_UI, 11, "bold"), anchor="w").grid(
-                row=0, column=0, sticky="ew", padx=(S3, S2), pady=S1)
-            for j, name in enumerate(names, start=1):
-                tk.Label(head_row, text=name, bg=BG, fg=ACCENT,
-                         font=(FONT_UI, 11, "bold"), anchor="center").grid(
-                    row=0, column=j, sticky="ew", padx=2, pady=S1)
-            row_idx += 1
+        # 合计行：标签红字，数值与各成员列同色
+        total_row = tk.Frame(self.content, bg=SHEET_GRID)
+        total_row.grid(row=row_idx, column=0, columnspan=col_count, sticky="ew")
+        self._configure_cols(total_row, col_count)
+        for c in range(col_count):
+            total_row.columnconfigure(c, minsize=self.NAME_WIDTH if c == 0 else self.PERSON_WIDTH)
+        self._grid_cell(total_row, 0, 0, "合计：", SHEET_CELL, SHEET_TOTAL_FG, bold=True, size=12)
+        self.total_cells = []
+        for j, value in enumerate(totals, start=1):
+            cell = self._grid_cell(total_row, 0, j, str(value), SHEET_CELL,
+                                   PERSON_COLORS[(j - 1) % len(PERSON_COLORS)], bold=True, size=12)
+            self.total_cells.append(cell)
+        row_idx += 1
 
-            for n, item in enumerate(rows):
-                key, label, _group, _value, _unit, one_shot = item
-                bg = PANEL if n % 2 == 0 else PANEL_SOFT
-                line = tk.Frame(self.content, bg=bg)
-                line.grid(row=row_idx, column=0, columnspan=col_count, sticky="ew")
-                self._configure_cols(line, col_count)
-                tk.Frame(line, bg=LINE, height=1).grid(
-                    row=1, column=0, columnspan=col_count, sticky="ew")
-                tk.Label(line, text=label, bg=bg, fg=TEXT,
-                         font=(FONT_UI, 11), anchor="w").grid(
-                    row=0, column=0, sticky="ew", padx=(S3, S2), pady=S2)
-                values = []
-                for j, lm in enumerate(levels, start=1):
-                    level = lm.get(key, 0)
-                    text = display_level(key, level, one_shot)
-                    if text == "—":
-                        text = "-"  # Consolas 对 em dash 渲染异常，等宽短横更清楚
-                    filled = level >= PROPERTY_MAX_LEVEL
-                    # 满级 8 统一高亮：深金底 + 亮金字 + 加大字号，三人同色，
-                    # 一眼扫过去就能定位；未满级沿用斑马纹底色。
-                    if filled:
-                        cell_bg, fg, size = FULL_BG, FULL, 13
-                    else:
-                        cell_bg, fg, size = bg, (FAINT if not level else TEXT), 12
-                    cell = tk.Label(line, text=text, bg=cell_bg, fg=fg,
-                                    font=(FONT_UI, size, "bold"), anchor="center")
-                    cell.grid(row=0, column=j, sticky="ew", padx=2, pady=S2)
-                    values.append(cell)
-                self.property_rows.append({
-                    "key": key, "label": label, "group": group_name,
-                    "one_shot": one_shot, "values": values,
-                })
-                row_idx += 1
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
 
     def _place_on_master(self, width):
-        """窗口居中于主窗口，高度与主窗口一致（仅宽度按实际人数变化）。
-
-        主窗口由用户点击按钮触发，正常已映射、winfo_* 可用；测试或极早调用时
-        可能拿到 1，退回请求尺寸/屏幕尺寸避免算出负数或贴到屏幕左上角。
-        """
+        """窗口居中于主窗口，高度与主窗口一致（仅宽度按实际人数变化）。"""
         try:
             master = self.master
             mw = master.winfo_width()
@@ -659,7 +729,7 @@ class PropertyWindow(tk.Toplevel):
             mw, mh, mx, my = 1000, 720, 0, 0
         height = max(1, mh)
         x = mx + (mw - width) // 2
-        y = my + (mh - height) // 2  # 高度相同，实际等于主窗口顶部
+        y = my + (mh - height) // 2
         self.geometry(f"{width}x{height}+{max(0, x)}+{max(0, y)}")
 
     def _refresh(self):
