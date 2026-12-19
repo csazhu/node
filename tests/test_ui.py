@@ -107,14 +107,17 @@ class TestGuiBehaviour(unittest.TestCase):
         self.app._on_close()
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
-    def col_values(self, index):
-        return [self.app.tree.item(i, "values")[index] for i in self.app.tree.get_children()]
+    def col_values(self, name, tree=None):
+        """按列名取整列显示值：列顺序变动（如新增排名列）不用改测试。"""
+        tree = tree if tree is not None else self.app.tree
+        idx = list(tree["columns"]).index(name)
+        return [tree.item(i, "values")[idx] for i in tree.get_children()]
 
     def bp_values(self):
-        return self.col_values(5)
+        return self.col_values("bp")
 
-    def gold_values(self):
-        return self.col_values(6)  # 现为杀/死/助列（金币列已移除）
+    def kda_values(self):
+        return self.col_values("kda")
 
     def stats_row_values(self, frame):
         """读取统计表（每日/每月）渲染出的每行各列显示文字，按列号排序。"""
@@ -202,7 +205,7 @@ class TestGuiBehaviour(unittest.TestCase):
         """金币列已移除，改用时长的原始秒数排序，不按展示串字典序。"""
         self.app.rows = [make_row(sec=900), make_row(sec=10000), make_row(sec=2000)]
         self.app._on_sort("duration")
-        values = [self.app.tree.item(i, "values")[4] for i in self.app.tree.get_children()]
+        values = self.col_values("duration")
         self.assertEqual(values, [A.fmt_duration(900), A.fmt_duration(2000), A.fmt_duration(10000)])
 
     def test_duration_and_difficulty_keys(self):
@@ -507,16 +510,56 @@ class TestGuiBehaviour(unittest.TestCase):
         """近期战绩点第一下表头 → 从小到大（升序 ▲）。"""
         self.app.rows = [make_row("甲", bp=300), make_row("乙", bp=100)]
         self.app._on_sort("bp")
-        bps = [self.app.tree.item(i, "values")[5] for i in self.app.tree.get_children()]
+        bps = self.col_values("bp")
         self.assertEqual(bps, ["+100", "+300"], "第一下升序：100 在前、300 在后")
         self.assertEqual(str(self.app.lbl_sort_hint.cget("text")), "排序：勇士积分 ▲")
+
+    def test_recent_rank_column_renumbers_after_sort(self):
+        """近期战绩时间后面有排名列：从 1 连续编号，每次重排都从 1 重新开始。"""
+        self.app.rows = [make_row("甲", bp=300), make_row("乙", bp=100),
+                         make_row("丙", bp=200)]
+        self.app.apply_filter()
+        self.assertEqual(self.col_values("rank"), ["1", "2", "3"])
+        # 按积分降序 → 排名仍从 1 开始，且与新的行序一致
+        self.app._on_sort("bp")          # 升序
+        self.app._on_sort("bp")          # 降序
+        self.assertEqual(self.col_values("bp"), ["+300", "+200", "+100"])
+        self.assertEqual(self.col_values("rank"), ["1", "2", "3"])
+        # 恢复原始顺序也重新从 1 编号
+        self.app._on_sort("bp")          # 回到原始
+        self.assertEqual(self.col_values("rank"), ["1", "2", "3"])
+        self.assertEqual(self.col_values("bp"), ["+300", "+100", "+200"])
+
+    def test_best_rank_column_renumbers_after_sort(self):
+        """最佳战绩排名列同样按当前排序从 1 编号。"""
+        self.app.rows = [make_row("甲", sec=1800, difficulty="N8"),
+                         make_row("乙", sec=600, difficulty="N8"),
+                         make_row("丙", sec=1200, difficulty="N8")]
+        self.app.best_diff_var.set("N8")
+        self.app._render_best()
+        self.assertEqual(self.col_values("rank", self.app.best_tree), ["1", "2", "3"])
+        self.assertEqual(self.col_values("duration", self.app.best_tree),
+                         ["10:00", "20:00", "30:00"])
+        # 最佳战绩默认即时长升序，点一下表头直接进降序：时长倒过来，排名依旧 1、2、3
+        self.app._on_best_sort("duration")
+        self.assertEqual(self.col_values("duration", self.app.best_tree),
+                         ["30:00", "20:00", "10:00"])
+        self.assertEqual(self.col_values("rank", self.app.best_tree), ["1", "2", "3"])
+
+    def test_rank_column_header_is_not_sortable(self):
+        """排名是派生编号：表头不绑定排序，避免点了只把数字反排。"""
+        for tree in (self.app.tree, self.app.best_tree):
+            self.assertEqual(tree.heading("rank", "text"), "排名")
+            self.assertFalse(tree["columns"][1] == "rank" and False)
+            command = tree.heading("rank", "command")
+            self.assertIn(command, ("", None, ()), "排名表头不应有排序命令")
 
     def test_best_sort_first_click_is_ascending(self):
         """最佳战绩点第一下表头 → 从小到大（升序 ▲）。"""
         self.app.rows = [make_row("甲", bp=300, difficulty="N8"),
                          make_row("乙", bp=100, difficulty="N8")]
         self.app._on_best_sort("bp")
-        bps = [self.app.best_tree.item(i, "values")[5] for i in self.app.best_tree.get_children()]
+        bps = self.col_values("bp", self.app.best_tree)
         self.assertEqual(bps, ["+100", "+300"], "第一下升序：100 在前、300 在后")
         self.assertEqual(str(self.app.lbl_best_sort_hint.cget("text")), "排序：勇士积分 ▲")
 
@@ -532,7 +575,7 @@ class TestGuiBehaviour(unittest.TestCase):
         self.app.rows = rows
         self.app.best_diff_var.set("N8")
         self.app._render_best()
-        durs = [self.app.best_tree.item(i, "values")[4] for i in self.app.best_tree.get_children()]
+        durs = self.col_values("duration", self.app.best_tree)
         self.assertEqual(durs, ["10:00", "20:00", "30:00"], "默认时长升序：短在前、长在后")
         self.assertEqual(str(self.app.lbl_best_sort_hint.cget("text")), "排序：时长 ▲")
         self.assertIn("▲", self.app.best_tree.heading("duration", "text"))
@@ -685,7 +728,7 @@ class TestGuiBehaviour(unittest.TestCase):
         self.app._render_best()
         vals = self.app.best_tree.get_children()
         self.assertEqual(len(vals), 2, "N8 下每个英雄保留最短一条")
-        bp = [self.app.best_tree.item(i, "values")[5] for i in vals]
+        bp = [self.app.best_tree.item(i, "values")[list(self.app.best_tree["columns"]).index("bp")] for i in vals]
         self.assertIn("+100", bp, "影魔 N8 取最短(600s) 而非积分最高的 300")
         self.assertIn("+50", bp, "幻刺 N8 取 50")
         self.app.best_diff_var.set("全部(N6-N8)")

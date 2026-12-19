@@ -559,17 +559,26 @@ class UIRenderMixin:
 
     # ================= 通用表格填充（近期 / 最佳 共用） =================
     @staticmethod
-    def _row_display_values(r):
-        """展示 7 列：时间 / 玩家 / 难度 / 英雄 / 时长 / 勇士积分 / 杀死助。"""
+    def _row_display_values(r, rank=0):
+        """展示 8 列：时间 / 排名 / 玩家 / 难度 / 英雄 / 时长 / 勇士积分 / 杀死助。
+
+        rank 是「当前排序下」的行号（1 起）：排序一变就重新编号，所以编号在
+        填充时算，不能存进行数据里（存了就跟着行跑、排序后不会重排）。
+        """
         hero = r["hero"] + ("  [觉醒]" if r["awaken"] else "") + ("  [掉线]" if r["disconnected"] else "")
         return (
-            r["time"], r.get("who", ""), r["difficulty"], hero, r["durationText"],
+            r["time"], str(rank), r.get("who", ""), r["difficulty"], hero,
+            r["durationText"],
             f"+{r['battlePoints']}",
             f"{r['kills']}/{r['deaths']}/{r['assists']}",
         )
 
     def _fill_tree(self, tree, rows, sort_col, sort_state):
-        """清空并按排序键（若有）重排后填充；保存 iid→row 供右键筛选。"""
+        """清空并按排序键（若有）重排后填充；保存 iid→row 供右键筛选。
+
+        排名列在排序之后按顺序编号（1、2、3…），任何一次重新排序 / 重新筛选
+        都会从 1 重新开始，与用户在表头点的排序保持一致。
+        """
         if sort_col and sort_state and sort_col in SORT_KEYS:
             rows = sorted(rows, key=SORT_KEYS[sort_col], reverse=sort_state == 2)
         key = "best" if tree is getattr(self, "best_tree", None) else "recent"
@@ -578,7 +587,7 @@ class UIRenderMixin:
         self._tree_rows[key] = {}
         for i, r in enumerate(rows):
             iid = tree.insert(
-                "", "end", values=self._row_display_values(r),
+                "", "end", values=self._row_display_values(r, rank=i + 1),
                 tags=("even" if i % 2 else "odd",),
             )
             self._tree_rows[key][iid] = r

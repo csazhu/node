@@ -465,10 +465,11 @@ class UIBuildMixin:
         right.rowconfigure(0, weight=1)
         right.columnconfigure(0, weight=1)
 
-        # 玩家列紧跟时间列：一眼先看到「什么时候、是谁」，再看对局细节
-        cols = ("time", "who", "difficulty", "hero", "duration", "bp", "kda")
+        # 玩家列紧跟时间列；排名列紧跟在时间之后，按当前排序从 1 重新编号
+        cols = ("time", "rank", "who", "difficulty", "hero", "duration", "bp", "kda")
         headers = (
             ("time", "时间", 136),
+            ("rank", "排名", 48),
             ("who", "玩家", 96),
             ("difficulty", "难度", 42),
             ("hero", "英雄", 96),
@@ -521,8 +522,11 @@ class UIBuildMixin:
         self.tree = ttk.Treeview(tree_inner, columns=cols, show="headings", height=30)
         self.tree_headers = {col: text for col, text, _ in headers}
         for col, text, w in headers:
-            # 表头点击三态循环：升序 → 降序 → 恢复
-            self.tree.heading(col, text=text, command=lambda c=col: self._on_sort(c))
+            # 表头点击三态循环：升序 → 降序 → 恢复；排名列是派生编号，不参与排序
+            if col == "rank":
+                self.tree.heading(col, text=text)
+            else:
+                self.tree.heading(col, text=text, command=lambda c=col: self._on_sort(c))
             self.tree.column(col, width=w, anchor="center")
         self.tree.grid(row=0, column=0, sticky="nsew")
         self._style_tree(self.tree)
@@ -584,7 +588,10 @@ class UIBuildMixin:
         self.best_tree = ttk.Treeview(best_inner, columns=cols, show="headings", height=30)
         self.best_tree_headers = {col: text for col, text, _ in headers}
         for col, text, w in headers:
-            self.best_tree.heading(col, text=text, command=lambda c=col: self._on_best_sort(c))
+            if col == "rank":  # 派生编号，不参与排序
+                self.best_tree.heading(col, text=text)
+            else:
+                self.best_tree.heading(col, text=text, command=lambda c=col: self._on_best_sort(c))
             self.best_tree.column(col, width=w, anchor="center")
         self.best_tree.grid(row=0, column=0, sticky="nsew")
         self._style_tree(self.best_tree)
