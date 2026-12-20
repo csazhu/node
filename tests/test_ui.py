@@ -720,6 +720,22 @@ class TestGuiBehaviour(unittest.TestCase):
         self.assertEqual(str(self.app.lbl_best_sort_hint.cget("text")), "排序：时长 ▲")
         self.assertIn("▲", self.app.best_tree.heading("duration", "text"))
 
+    def test_level_text_includes_own_name(self):
+        """左侧「自己勇士：N 级」与「当前 N 级」的等级后带上本人名字。"""
+        self.app.self_name = "猪猪"
+        self.app.profile.update({
+            "seasonPointTotal": 301458, "seasonCurrPoint": 1158,
+            "seasonNextPoint": 7800, "memberPointTotal": 32200,
+            "memberCurrPoint": 700, "memberNextPoint": 2050,
+            "seasonLevel": 78, "memberLevel": 22,
+        })
+        self.app._render_warrior()
+        self.app._render_member_table()
+        war = str(self.app.war_info.cget("text"))
+        mem = str(self.app.mem_summary.cget("text"))
+        self.assertIn("78 级 (猪猪)", war, f"勇士等级后应带名字，实际：{war[:40]}")
+        self.assertIn("22 级 (猪猪)", mem, f"会员等级后应带名字，实际：{mem[:40]}")
+
     def test_scroll_position_restored_after_rebuild(self):
         """内容真的变化、必须重建时，滚动位置仍要保留。"""
         self.app.rows = [make_row(bp=i) for i in range(30)]

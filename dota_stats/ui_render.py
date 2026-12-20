@@ -77,7 +77,7 @@ class UIRenderMixin:
         self.mem_canvas.yview_moveto(view[0])
         self.mem_summary.config(
             text=(
-                f"当前 {cur} 级 · 总经验 {total:,} · 本级 "
+                f"当前 {cur} 级 ({self.self_name}) · 总经验 {total:,} · 本级 "
                 f"{self.profile.get('memberCurrPoint', 0):,}/{self.profile.get('memberNextPoint', 0):,}"
                 f" · 按每天 {daily:g} 经验\n"
                 f"{cur + 1}~{cur + 100} 级（最近一级 {items[0][1]} · 约 {items[0][2]} 天；仅计每日签到，可在上方修改）"
@@ -117,7 +117,7 @@ class UIRenderMixin:
         own = level_from_exp(total, WARRIOR_STEP, WARRIOR_BASE)
         self.war_info.config(
             text=(
-                f"自己勇士：{own} 级 · 总积分 {total:,} · 本级 "
+                f"自己勇士：{own} 级 ({self.self_name}) · 总积分 {total:,} · 本级 "
                 f"{p.get('seasonCurrPoint', 0):,}/{p.get('seasonNextPoint', 0):,}"
                 f" · 近期场均 {fmt_duration(self.avg_duration)}"
             )
