@@ -33,7 +33,14 @@ APP_VERSION = "1.2.7"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
+# version.json 的备用源：GitHub 直链经代理偶发 TLS 握手超时（10 秒超时下约 1/4 失败），
+# 主源失败后按顺序再试镜像（镜像读同一 main 分支，发版仍只改仓库根 version.json）。
+VERSION_MIRROR_URLS = (
+    "https://fastly.jsdelivr.net/gh/csazhu/node@main/version.json",
+    "https://cdn.jsdelivr.net/gh/csazhu/node@main/version.json",
+)
 VERSION_TIMEOUT = 10.0         # 子线程检查，不阻塞启动；冷启动首请求实测约 5.2s
+VERSION_MIRROR_TIMEOUT = 8.0   # 备用源单次超时略短，离线时总耗时有界
 # 自动刷新每轮静默顺带查一次版本；最小间隔 5 分钟，避免每 5 秒轮询 GitHub。
 VERSION_CHECK_MIN_INTERVAL_MS = 5 * 60 * 1000
 DOWNLOAD_TIMEOUT = 60.0        # exe 较大；urllib 的 timeout 是单次 socket 操作超时

@@ -54,6 +54,8 @@ from dota_stats.config import (
     UPDATE_EXE_NAME,
     UPDATE_NEW_NAME,
     VERSION_CHECK_MIN_INTERVAL_MS,
+    VERSION_MIRROR_TIMEOUT,
+    VERSION_MIRROR_URLS,
     VERSION_TIMEOUT,
     VERSION_URL,
     load_json,

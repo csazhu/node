@@ -6,7 +6,17 @@ import re
 import subprocess
 import urllib.request
 import urllib.parse
-from .config import APP_DIR, APP_VERSION, DOWNLOAD_TIMEOUT, UPDATE_BAT_NAME, UPDATE_EXE_NAME, VERSION_TIMEOUT, VERSION_URL
+from .config import (
+    APP_DIR,
+    APP_VERSION,
+    DOWNLOAD_TIMEOUT,
+    UPDATE_BAT_NAME,
+    UPDATE_EXE_NAME,
+    VERSION_MIRROR_TIMEOUT,
+    VERSION_MIRROR_URLS,
+    VERSION_TIMEOUT,
+    VERSION_URL,
+)
 from .network import UA, _opener, http_json
 
 
@@ -25,12 +35,24 @@ def is_newer(remote, local):
 
 
 def fetch_version_info(url=VERSION_URL, timeout=VERSION_TIMEOUT):
-    """读取服务器版本清单；也接受本地路径 / file:// 便于离线验证。"""
+    """读取服务器版本清单；也接受本地路径 / file:// 便于离线验证。
+
+    GitHub 直链经代理偶发 TLS 握手超时（约 1/4 失败），所以主源失败后
+    按顺序尝试 VERSION_MIRROR_URLS（同源 main 分支的 jsDelivr 镜像），
+    全部失败才抛出最后一次异常——调用方只看到「成功」或「最终失败」。
+    """
     path = url[7:] if url.startswith("file://") else url
     if os.path.isfile(path):
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
-    return http_json(url, timeout=timeout)
+    candidates = [url] + [u for u in VERSION_MIRROR_URLS if u != url]
+    last_err = None
+    for i, candidate in enumerate(candidates):
+        try:
+            return http_json(candidate, timeout=timeout if i == 0 else min(timeout, VERSION_MIRROR_TIMEOUT))
+        except Exception as e:  # 单个源失败才试下一个，最终失败向上抛
+            last_err = e
+    raise last_err
 
 
 def new_changelog_entries(info, local_version=APP_VERSION):

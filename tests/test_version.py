@@ -128,6 +128,41 @@ class TestVersionLogic(unittest.TestCase):
         self.assertEqual(hj.call_args.kwargs["timeout"], A.VERSION_TIMEOUT)
         self.assertGreaterEqual(A.VERSION_TIMEOUT, 10.0, "冷启动首请求实测约 5.2s，需留足余量")
 
+    def test_fetch_version_info_falls_back_to_mirrors(self):
+        """主源 TLS 失败时依次试备用镜像，成功后不再请求后续源。"""
+        calls = []
+
+        def fake_http(url, timeout=None):
+            calls.append(url)
+            if url == A.VERSION_URL:
+                raise OSError("handshake timed out")
+            return REMOTE
+
+        with mock.patch.object(A, "http_json", side_effect=fake_http):
+            self.assertEqual(A.fetch_version_info(A.VERSION_URL), REMOTE)
+        self.assertEqual(calls, [A.VERSION_URL, A.VERSION_MIRROR_URLS[0]], "主源失败后只试到第一个镜像")
+
+    def test_fetch_version_info_raises_after_all_sources_fail(self):
+        with mock.patch.object(A, "http_json", side_effect=OSError("down")) as hj:
+            with self.assertRaises(OSError):
+                A.fetch_version_info(A.VERSION_URL)
+        self.assertEqual(hj.call_count, 1 + len(A.VERSION_MIRROR_URLS))
+
+    def test_fetch_version_info_custom_url_does_not_use_mirrors(self):
+        """config.json 覆盖 versionUrl 时尊重用户配置：优先该地址，镜像仍兜底。"""
+        calls = []
+
+        def fake_http(url, timeout=None):
+            calls.append(url)
+            raise OSError("down")
+
+        custom = "https://example.invalid/version.json"
+        with mock.patch.object(A, "http_json", side_effect=fake_http):
+            with self.assertRaises(OSError):
+                A.fetch_version_info(custom)
+        self.assertEqual(calls[0], custom)
+        self.assertEqual(calls[1:], list(A.VERSION_MIRROR_URLS))
+
     def test_download_file_writes_exe_and_reports_progress(self):
         with tempfile.TemporaryDirectory() as d:
             dest = os.path.join(d, "new.exe")
