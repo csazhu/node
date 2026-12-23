@@ -101,6 +101,20 @@ def total_level(season_level, member_level):
         return None
 
 
+def pending_point_text(useable_level):
+    """属性未加点提示：info.useableLevel ≥ 1 → 「（N 点还没加）」。
+
+    0 / 缺失 / 非法值返回 None（界面不显示，保持占位行高）。
+    """
+    if useable_level is None:
+        return None
+    try:
+        n = int(useable_level)
+    except (TypeError, ValueError):
+        return None
+    return f"（{n} 点还没加）" if n > 0 else None
+
+
 def member_expire_text(info):
     """会员到期日：info.member.expireDateString → YYYY-MM-DD（原样截取）。
 

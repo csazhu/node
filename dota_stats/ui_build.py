@@ -666,7 +666,16 @@ class UIBuildMixin:
                 tk.Frame(cell, bg=ACCENT if i == 0 and person["is_self"] else LINE,
                          height=2, width=28).pack(anchor="w", pady=(0, S1))
                 lbl = None
-                if i == 3:
+                if i == 0:
+                    # 成员格：主行是成员名，右侧同行放未加点黄字「（N 点还没加）」；
+                    # 副行是个人等级（勇士 + 会员）
+                    top_row = tk.Frame(cell, bg=PANEL)
+                    top_row.pack(anchor="w", fill="x")
+                    lbl = ttk.Label(top_row, text="—", style="SoftResult.TLabel")
+                    lbl.pack(side="left")
+                    pending = ttk.Label(top_row, text=" ", style="CardWarn.TLabel")
+                    pending.pack(side="left", anchor="s", padx=(S1, 0), pady=(0, 3))
+                elif i == 3:
                     # 会员等级：主行「N 级」右侧同行显示「会员到期 YYYY-MM-DD」；
                     # 副行仍是距下一级缺口（放大强调）
                     top_row = tk.Frame(cell, bg=PANEL)
@@ -709,7 +718,7 @@ class UIBuildMixin:
                 else:
                     sub = ttk.Label(cell, text=" ", style="CardSub.TLabel")
                     sub.pack(anchor="w", pady=(S1, 0))
-                    cells.append((lbl, sub))
+                    cells.append((lbl, sub, pending) if i == 0 else (lbl, sub))
             self._card_slots.append(cells)
         self._render_cards(force=True)
 

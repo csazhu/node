@@ -41,6 +41,8 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
             "memberExpire": None,
             # 个人等级 = 勇士等级 + 会员等级；签到积分为周年庆签到板本期累计
             "totalLevel": None,
+            # 属性未加点提示（info.useableLevel）；None = 未加点或未知
+            "pendingPoint": None,
             "checkinPoints": None,
             "checkinToday": None,
             "checkinTodayText": None,

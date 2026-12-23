@@ -14,6 +14,7 @@ from .domain import (
     get_game_date,
     local_time_str,
     member_expire_text,
+    pending_point_text,
     total_level,
 )
 
@@ -330,6 +331,8 @@ class DataFetcher:
             ),
             # 个人等级 = 勇士等级 + 会员等级；周年庆签到积分与今日签到状态
             "totalLevel": total_level(season_level, member_level),
+            # 属性未加点提示（useableLevel ≥ 1 时显示「（N 点还没加）」）
+            "pendingPoint": pending_point_text(info.get("useableLevel")),
             "checkinPoints": points,
             "checkinToday": checked,
             # 已签到时「今日」翻出的奖励文案（积分或道具），未签到为空

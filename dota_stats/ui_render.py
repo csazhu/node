@@ -458,7 +458,7 @@ class UIRenderMixin:
         sig = tuple(
             (uid, p.get("rank"), p.get("seasonLevel"), p.get("seasonNeed"),
              p.get("memberLevel"), p.get("memberNeed"), p.get("memberExpire"),
-             p.get("totalLevel"),
+             p.get("totalLevel"), p.get("pendingPoint"),
              p.get("checkinPoints"), p.get("checkinToday"), p.get("checkinTodayText"),
              p.get("matchCount"), p.get("winCount"))
             for uid, p in self.profiles.items()
@@ -472,10 +472,11 @@ class UIRenderMixin:
                 break
             p = self.profiles.get(person["uid"], {})
             cells = self._card_slots[i]
-            # 0 成员 + 个人等级（勇士 + 会员）
+            # 0 成员 + 个人等级（勇士 + 会员）+ 主行右侧未加点黄字提示
             cells[0][0].config(text=person["name"] + ("（自己）" if person["is_self"] else ""))
             total = p.get("totalLevel")
             cells[0][1].config(text=f"等级 {total}" if total is not None else EMPTY)
+            cells[0][2].config(text=p.get("pendingPoint") or EMPTY)
             # 1 排名 + 周年庆签到积分（未签到黄字提醒 / 已签到显示今日所获）
             cells[1][0].config(text=f"{p.get('rank', '-')} 名")
             pts = p.get("checkinPoints")

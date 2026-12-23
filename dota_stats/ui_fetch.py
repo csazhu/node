@@ -6,7 +6,10 @@ import threading
 import storage
 from datetime import datetime
 from .config import FETCH_MAX_ATTEMPTS, FETCH_RETRY_INTERVAL_S, FETCH_SPIN_MS, PREF_AUTO_REFRESH
-from .domain import checkin_summary, checkin_today_gain, member_expire_text, total_level
+from .domain import (
+    checkin_summary, checkin_today_gain, member_expire_text, pending_point_text,
+    total_level,
+)
 from .network import FetchCancelled, fetch_with_retry
 
 
@@ -286,6 +289,11 @@ class UIFetchMixin:
             ),
             # 个人等级 = 勇士 + 会员；周年庆签到积分、今日签到状态与今日奖励文案
             "totalLevel": total_level(season_level, member_level),
+            # 属性未加点提示：聚合 profile 兜底沿用已有值，原始 info 按 useableLevel 计算
+            "pendingPoint": (
+                pending_point_text(info.get("useableLevel"))
+                if "useableLevel" in info else info.get("pendingPoint")
+            ),
             "checkinPoints": points,
             "checkinToday": checked,
             "checkinTodayText": today_text,
