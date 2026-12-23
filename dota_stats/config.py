@@ -29,7 +29,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.2.7"
+APP_VERSION = "1.2.8"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -51,6 +51,10 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.2.8", "date": "2026-12-23", "items": [
+        "修复右上角「最新版本」偶发显示「检查失败」：版本读取主源超时后自动改用 jsDelivr 备用镜像，主源与镜像整轮都失败还会再重试一轮",
+        "版本来源增加 fastly / cdn 两个 jsDelivr 镜像兜底，单个源超时缩短为 8 秒，网络抖动时更快恢复显示最新版本",
+    ]},
     {"version": "1.2.7", "date": "2026-12-23", "items": [
         "概览区会员等级「N 级」右侧新增「有效期至 YYYY-MM-DD」，一眼看到会员还能用到哪天；未开通显示「会员未开通」",
         "会员有效期随会员资料快照写入本地库，界面只读库渲染、内容未变不重绘",

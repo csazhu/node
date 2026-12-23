@@ -1,8 +1,16 @@
 {
-  "version": "1.2.7",
+  "version": "1.2.8",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.2.8",
+      "date": "2026-12-23",
+      "items": [
+        "修复右上角「最新版本」偶发显示「检查失败」：版本读取主源超时后自动改用 jsDelivr 备用镜像，主源与镜像整轮都失败还会再重试一轮",
+        "版本来源增加 fastly / cdn 两个 jsDelivr 镜像兜底，单个源超时缩短为 8 秒，网络抖动时更快恢复显示最新版本"
+      ]
+    },
     {
       "version": "1.2.7",
       "date": "2026-12-23",
