@@ -13,6 +13,7 @@ from .domain import (
     fmt_duration,
     get_game_date,
     local_time_str,
+    member_expire_text,
     total_level,
 )
 
@@ -339,6 +340,8 @@ class DataFetcher:
             "memberPointTotal": info.get("memberPointTotal") or 0,
             "memberCurrPoint": info.get("memberCurrentLevelPoint") or 0,
             "memberNextPoint": info.get("memberNextLevelPoint") or 0,
+            # 会员到期日（接口 member.expireDateString，未开通为空串、缺失 None）
+            "memberExpire": member_expire_text(info),
             "seasonPointTotal": info.get("seasonPointTotal") or 0,
             "seasonCurrPoint": info.get("seasonCurrrentLevelPoint") or 0,
             "seasonNextPoint": info.get("seasonNextLevelPoint") or 0,

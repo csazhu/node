@@ -101,6 +101,25 @@ def total_level(season_level, member_level):
         return None
 
 
+def member_expire_text(info):
+    """会员到期日：info.member.expireDateString → YYYY-MM-DD（原样截取）。
+
+    接口 member.enable=False 表示会员未开通，返回空串；enable 缺省视为启用；
+    没有 member / expireDateString 时返回 None（界面显示占位符）。
+    """
+    if not isinstance(info, dict):
+        return None
+    member = info.get("member")
+    if not isinstance(member, dict):
+        return None
+    if member.get("enable") is False:
+        return ""
+    raw = member.get("expireDateString")
+    if not raw:
+        return None
+    return str(raw).strip()[:10]
+
+
 # 签到板上算作「积分」的奖励类型；memberDays / resetVoucher 是道具，不计入合计
 CHECKIN_POINT_TYPES = ("season", "member")
 

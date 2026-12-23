@@ -6,7 +6,7 @@ import threading
 import storage
 from datetime import datetime
 from .config import FETCH_MAX_ATTEMPTS, FETCH_RETRY_INTERVAL_S, FETCH_SPIN_MS, PREF_AUTO_REFRESH
-from .domain import checkin_summary, checkin_today_gain, total_level
+from .domain import checkin_summary, checkin_today_gain, member_expire_text, total_level
 from .network import FetchCancelled, fetch_with_retry
 
 
@@ -294,6 +294,12 @@ class UIFetchMixin:
             "memberPointTotal": info.get("memberPointTotal") or 0,
             "memberCurrPoint": info.get("memberCurrentLevelPoint") or 0,
             "memberNextPoint": info.get("memberNextLevelPoint") or 0,
+            # 会员到期日：聚合后的 profile（测试/render 兜底）直接沿用已有值
+            "memberExpire": (
+                member_expire_text(info)
+                if isinstance(info.get("member"), dict)
+                else info.get("memberExpire")
+            ),
             "seasonPointTotal": info.get("seasonPointTotal") or 0,
             "seasonCurrPoint": info.get("seasonCurrrentLevelPoint") or 0,
             "seasonNextPoint": info.get("seasonNextLevelPoint") or 0,

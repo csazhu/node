@@ -215,11 +215,12 @@ class UIBuildMixin:
             self.root, bg=PANEL, highlightbackground=LINE, highlightthickness=1
         )
         self.cards_frame.pack(fill="x", padx=S5, pady=(S3, S3))
-        # 排名列放「签到积分」副行 + 未签到黄字提示，比其它列宽一些
-        self.cards_widths = (140, 215, 205, 205, 120, 120)
+        # 排名列放「签到积分」副行 + 未签到黄字提示，比其它列宽一些；
+        # 会员等级列带「到期 YYYY-MM-DD」副行，需要更宽。
+        self.cards_widths = (130, 215, 205, 240, 120, 120)
         self.cards_headers = ("成员", "排名", "勇士等级", "会员等级", "总场次", "胜率")
         head = tk.Frame(self.cards_frame, bg=PANEL_SOFT)
-        head.grid(row=0, column=0, columnspan=6, sticky="ew")
+        head.grid(row=0, column=0, columnspan=len(self.cards_headers), sticky="ew")
         # 表头、数据行、外层容器必须用同一套列宽，否则副文本（距下一级还差）
         # 会串到相邻列下方，视觉上像没对齐。统一三个层级的 columnconfigure。
         for widget in (self.cards_frame, head):
@@ -650,23 +651,24 @@ class UIBuildMixin:
         for cells in getattr(self, "_card_slots", []):
             cells[0][0].master.master.destroy()
         self._card_slots = []
+        ncols = len(self.cards_headers)
         for row, person in enumerate(self.identities, start=1):
             f = tk.Frame(self.cards_frame, bg=PANEL)
-            f.grid(row=row, column=0, columnspan=6, sticky="ew")
+            f.grid(row=row, column=0, columnspan=ncols, sticky="ew")
             for i, w in enumerate(self.cards_widths):
                 f.columnconfigure(i, minsize=w, weight=1 if i in (2, 3) else 0)
             tk.Frame(f, bg=LINE, height=1).grid(
-                row=1, column=0, columnspan=6, sticky="ew")
+                row=1, column=0, columnspan=ncols, sticky="ew")
             cells = []
-            for i in range(6):
+            for i in range(ncols):
                 cell = tk.Frame(f, bg=PANEL)
                 cell.grid(row=0, column=i, sticky="ew", padx=(S3, S2), pady=(S2, S2))
                 tk.Frame(cell, bg=ACCENT if i == 0 and person["is_self"] else LINE,
                          height=2, width=28).pack(anchor="w", pady=(0, S1))
                 lbl = ttk.Label(cell, text="—", style="SoftResult.TLabel")
                 lbl.pack(anchor="w")
-                if i in (2, 3):
-                    # 勇士 / 会员等级副行：「距 N 级还差」用小灰字，缺口数值单独放大
+                if i == 2:
+                    # 勇士等级副行：「距 N 级还差」用小灰字，缺口数值单独放大
                     # 并用强调色（CardSubNum），一眼扫到关键缺口
                     sub_row = tk.Frame(cell, bg=PANEL)
                     sub_row.pack(anchor="w", pady=(S1, 0))
@@ -675,6 +677,17 @@ class UIBuildMixin:
                     num = ttk.Label(sub_row, text="", style="CardSubNum.TLabel")
                     num.pack(side="left", padx=(S1, 0))
                     cells.append((lbl, lead, num))
+                elif i == 3:
+                    # 会员等级副行：距下一级缺口（放大强调）+ 到期日
+                    sub_row = tk.Frame(cell, bg=PANEL)
+                    sub_row.pack(anchor="w", pady=(S1, 0))
+                    lead = ttk.Label(sub_row, text=" ", style="CardSub.TLabel")
+                    lead.pack(side="left")
+                    num = ttk.Label(sub_row, text="", style="CardSubNum.TLabel")
+                    num.pack(side="left", padx=(S1, 0))
+                    expire = ttk.Label(sub_row, text=" ", style="CardSub.TLabel")
+                    expire.pack(side="left", padx=(S2, 0))
+                    cells.append((lbl, lead, num, expire))
                 elif i == 1:
                     # 排名副行：签到积分（中性色）+ 未签到提醒（黄字，两个 Label 并排）
                     sub_row = tk.Frame(cell, bg=PANEL)

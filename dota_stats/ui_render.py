@@ -457,7 +457,8 @@ class UIRenderMixin:
         """
         sig = tuple(
             (uid, p.get("rank"), p.get("seasonLevel"), p.get("seasonNeed"),
-             p.get("memberLevel"), p.get("memberNeed"), p.get("totalLevel"),
+             p.get("memberLevel"), p.get("memberNeed"), p.get("memberExpire"),
+             p.get("totalLevel"),
              p.get("checkinPoints"), p.get("checkinToday"), p.get("checkinTodayText"),
              p.get("matchCount"), p.get("winCount"))
             for uid, p in self.profiles.items()
@@ -508,7 +509,12 @@ class UIRenderMixin:
                 cells[2][0].config(text="— 级")
                 cells[2][1].config(text=EMPTY)
                 cells[2][2].config(text="")
-            # 3 会员等级 + 距下一级（同款放大）
+            # 3 会员等级 + 距下一级（同款放大）+ 会员到期日
+            expire = p.get("memberExpire")
+            expire_text = (
+                "会员未开通" if expire == ""
+                else (f"到期 {expire}" if expire else EMPTY)
+            )
             if p.get("memberLevel") is not None:
                 cells[3][0].config(text=f"{p['memberLevel']} 级")
                 need = p.get("memberNeed")
@@ -518,10 +524,12 @@ class UIRenderMixin:
                 else:
                     cells[3][1].config(text=f"距 {p['memberLevel'] + 1} 级还差")
                     cells[3][2].config(text=fmt_gap(need))
+                cells[3][3].config(text=expire_text)
             else:
                 cells[3][0].config(text="— 级")
                 cells[3][1].config(text=EMPTY)
                 cells[3][2].config(text="")
+                cells[3][3].config(text=expire_text)
             # 4 总场次 / 5 胜率
             count = p.get("matchCount")
             cells[4][0].config(text=f"{count:,}" if count else "—")

@@ -37,6 +37,8 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
             "seasonNeed": None,
             "memberLevel": None,
             "memberNeed": None,
+            # 会员到期日（info.member.expireDateString）；空串=未开通，None=未知
+            "memberExpire": None,
             # 个人等级 = 勇士等级 + 会员等级；签到积分为周年庆签到板本期累计
             "totalLevel": None,
             "checkinPoints": None,

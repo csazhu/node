@@ -109,6 +109,7 @@
 - R067 [2026-12-17] `数据` 对局库导入归属：源 matches.db 可能已被导入过伙伴、含多个 uid（A 导入 B 后 A 库同时有 A、B），import_matches_from_db 必须按源行原始 user_id 分组各归各，禁止整库重键到本次 config 的 uid，否则 B 的对局会被算成 A 导致场次/积分翻倍；老库无 user_id 列才回退到传入 uid；并按 endedAt 纠正旧版本错写到本次 uid 名下的他人对局，重新导入即自愈
 - R068 [2026-12-18] `界面` 概览卡副行：成员格「等级 N」= 勇士+会员等级；排名格「签到积分 N」（checkInBoard 本期 flips 里 season/member 的 amount 合计，memberDays/resetVoucher 不计）+ 签到状态互斥（未签到黄字「今日未签到」CardWarn、已签到绿色「今日 N 分」CardDone，翻到道具则「今日 会员 N 天」）；勇士/会员格的「距 N 级还差」说明用 CardSub 9 号灰字、缺口数值另起 Label 用 CardSubNum（FONT_NUM 18 号 bold + theme.FULL 金黄），故 cells[2]/cells[3] 是三元组 (主值, 说明, 数值)；缺口数值走 domain.fmt_gap：<1000 原样、≥1000 去千分位逗号（6642/52000），只改这一处，签到积分与统计表的千分位不变。签到板与属性加点共用 /info?include=member,property,checkInBoard；聚合 profile 兜底须沿用 checkinPoints/checkinToday/checkinTodayText
 - R069 [2026-12-20] `界面` 概览卡「勇士等级」格显示「N 级 (成员名)」（如 78 级 (猪猪)），目的是只截这一小列也能看出是谁的等级，不用整行截图；会员等级格保持「N 级」不带名字。左侧勇士表/会员预测表的摘要文案里也不要重复加名字（那里本来就在「自己勇士 / 当前」上下文里）
+- R070 [2026-12-23] `界面` 会员到期日：概览卡「会员等级」格副行显示「到期 YYYY-MM-DD」（domain.member_expire_text 取 info.member.expireDateString 前 10 位；enable=false 显示「会员未开通」、缺失用占位空格保行高），随 info 快照落库 api_snapshots，界面只读库且内容未变不重绘（R060/R010），memberExpire 纳入 _render_cards 签名
 <!-- RULES:END -->
 ## 7. 代码索引（按需定位，别通读）
 - 入口 `app.py`（约 174 行门面）：re-export 全部旧名称、`_FacadeModule` patch 广播（R052）、`main()`（启动后调 `App.start_version_check`）；PyInstaller 仍以它为入口（R053）。
