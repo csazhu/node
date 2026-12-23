@@ -1,8 +1,18 @@
 {
-  "version": "1.2.6",
+  "version": "1.2.7",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.2.7",
+      "date": "2026-12-23",
+      "items": [
+        "概览区会员等级「N 级」右侧新增「有效期至 YYYY-MM-DD」，一眼看到会员还能用到哪天；未开通显示「会员未开通」",
+        "会员有效期随会员资料快照写入本地库，界面只读库渲染、内容未变不重绘",
+        "概览区成员等级右侧新增黄色小字提醒「（N 点还没加）」，有未分配属性点时一眼可见，加完自动消失",
+        "未加点提醒同样随会员资料快照入库，只读库渲染"
+      ]
+    },
     {
       "version": "1.2.6",
       "date": "2026-12-19",
