@@ -509,11 +509,11 @@ class UIRenderMixin:
                 cells[2][0].config(text="— 级")
                 cells[2][1].config(text=EMPTY)
                 cells[2][2].config(text="")
-            # 3 会员等级 + 距下一级（同款放大）+ 会员到期日
+            # 3 会员等级 + 距下一级（同款放大）+ 主行右侧「会员到期 YYYY-MM-DD」
             expire = p.get("memberExpire")
             expire_text = (
                 "会员未开通" if expire == ""
-                else (f"到期 {expire}" if expire else EMPTY)
+                else (f"会员到期 {expire}" if expire else EMPTY)
             )
             if p.get("memberLevel") is not None:
                 cells[3][0].config(text=f"{p['memberLevel']} 级")

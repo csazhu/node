@@ -665,8 +665,19 @@ class UIBuildMixin:
                 cell.grid(row=0, column=i, sticky="ew", padx=(S3, S2), pady=(S2, S2))
                 tk.Frame(cell, bg=ACCENT if i == 0 and person["is_self"] else LINE,
                          height=2, width=28).pack(anchor="w", pady=(0, S1))
-                lbl = ttk.Label(cell, text="—", style="SoftResult.TLabel")
-                lbl.pack(anchor="w")
+                lbl = None
+                if i == 3:
+                    # 会员等级：主行「N 级」右侧同行显示「会员到期 YYYY-MM-DD」；
+                    # 副行仍是距下一级缺口（放大强调）
+                    top_row = tk.Frame(cell, bg=PANEL)
+                    top_row.pack(anchor="w", fill="x")
+                    lbl = ttk.Label(top_row, text="—", style="SoftResult.TLabel")
+                    lbl.pack(side="left")
+                    expire = ttk.Label(top_row, text=" ", style="CardSub.TLabel")
+                    expire.pack(side="left", anchor="s", padx=(S2, 0), pady=(0, 3))
+                else:
+                    lbl = ttk.Label(cell, text="—", style="SoftResult.TLabel")
+                    lbl.pack(anchor="w")
                 if i == 2:
                     # 勇士等级副行：「距 N 级还差」用小灰字，缺口数值单独放大
                     # 并用强调色（CardSubNum），一眼扫到关键缺口
@@ -678,15 +689,13 @@ class UIBuildMixin:
                     num.pack(side="left", padx=(S1, 0))
                     cells.append((lbl, lead, num))
                 elif i == 3:
-                    # 会员等级副行：距下一级缺口（放大强调）+ 到期日
+                    # 会员等级副行：距下一级缺口（放大强调）；到期日在主行右侧
                     sub_row = tk.Frame(cell, bg=PANEL)
                     sub_row.pack(anchor="w", pady=(S1, 0))
                     lead = ttk.Label(sub_row, text=" ", style="CardSub.TLabel")
                     lead.pack(side="left")
                     num = ttk.Label(sub_row, text="", style="CardSubNum.TLabel")
                     num.pack(side="left", padx=(S1, 0))
-                    expire = ttk.Label(sub_row, text=" ", style="CardSub.TLabel")
-                    expire.pack(side="left", padx=(S2, 0))
                     cells.append((lbl, lead, num, expire))
                 elif i == 1:
                     # 排名副行：签到积分（中性色）+ 未签到提醒（黄字，两个 Label 并排）
