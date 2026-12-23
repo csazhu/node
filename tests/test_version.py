@@ -142,14 +142,31 @@ class TestVersionLogic(unittest.TestCase):
             self.assertEqual(A.fetch_version_info(A.VERSION_URL), REMOTE)
         self.assertEqual(calls, [A.VERSION_URL, A.VERSION_MIRROR_URLS[0]], "主源失败后只试到第一个镜像")
 
+    def test_fetch_version_info_retries_whole_round_when_all_fail(self):
+        """主源与镜像同一轮全失败时整轮重试，第二轮成功即返回。"""
+        calls = []
+
+        def fake_http(url, timeout=None):
+            calls.append(url)
+            if len(calls) <= 1 + len(A.VERSION_MIRROR_URLS):
+                raise OSError("flaky link")
+            return REMOTE
+
+        with mock.patch.object(A, "http_json", side_effect=fake_http):
+            self.assertEqual(A.fetch_version_info(A.VERSION_URL), REMOTE)
+        per_round = 1 + len(A.VERSION_MIRROR_URLS)
+        self.assertEqual(calls[:per_round], [A.VERSION_URL, *A.VERSION_MIRROR_URLS])
+        self.assertEqual(calls[per_round], A.VERSION_URL, "第一轮全失败后从主源重新开始")
+
     def test_fetch_version_info_raises_after_all_sources_fail(self):
+        total = (1 + len(A.VERSION_MIRROR_URLS)) * A.VERSION_FETCH_ROUNDS
         with mock.patch.object(A, "http_json", side_effect=OSError("down")) as hj:
             with self.assertRaises(OSError):
                 A.fetch_version_info(A.VERSION_URL)
-        self.assertEqual(hj.call_count, 1 + len(A.VERSION_MIRROR_URLS))
+        self.assertEqual(hj.call_count, total)
 
     def test_fetch_version_info_custom_url_does_not_use_mirrors(self):
-        """config.json 覆盖 versionUrl 时尊重用户配置：优先该地址，镜像仍兜底。"""
+        """config.json 覆盖 versionUrl 时尊重用户配置：该地址排第一，镜像只兜底。"""
         calls = []
 
         def fake_http(url, timeout=None):
@@ -160,8 +177,7 @@ class TestVersionLogic(unittest.TestCase):
         with mock.patch.object(A, "http_json", side_effect=fake_http):
             with self.assertRaises(OSError):
                 A.fetch_version_info(custom)
-        self.assertEqual(calls[0], custom)
-        self.assertEqual(calls[1:], list(A.VERSION_MIRROR_URLS))
+        self.assertEqual(calls[:3], [custom, *A.VERSION_MIRROR_URLS])
 
     def test_download_file_writes_exe_and_reports_progress(self):
         with tempfile.TemporaryDirectory() as d:
@@ -242,8 +258,11 @@ class TestVersionGui(unittest.TestCase):
     def setUp(self):
         self.root = A.tk.Tk()
         self.root.withdraw()
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmpdir.cleanup)
+        cfg = dict(CFG, dbPath=os.path.join(self._tmpdir.name, "version.db"))
         with mock.patch.object(
-            A, "load_json", side_effect=lambda name: dict(CFG) if name == "config.json" else HEROES
+            A, "load_json", side_effect=lambda name: cfg if name == "config.json" else HEROES
         ):
             self.app = A.App(self.root)
         self.app.fetcher.collect = lambda: None

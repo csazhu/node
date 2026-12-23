@@ -41,6 +41,7 @@ VERSION_MIRROR_URLS = (
 )
 VERSION_TIMEOUT = 10.0         # 子线程检查，不阻塞启动；冷启动首请求实测约 5.2s
 VERSION_MIRROR_TIMEOUT = 8.0   # 备用源单次超时略短，离线时总耗时有界
+VERSION_FETCH_ROUNDS = 2       # 主源+镜像整轮全失败后再整轮重试一次（线路偶发整体抖动）
 # 自动刷新每轮静默顺带查一次版本；最小间隔 5 分钟，避免每 5 秒轮询 GitHub。
 VERSION_CHECK_MIN_INTERVAL_MS = 5 * 60 * 1000
 DOWNLOAD_TIMEOUT = 60.0        # exe 较大；urllib 的 timeout 是单次 socket 操作超时

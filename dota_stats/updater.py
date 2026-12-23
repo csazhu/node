@@ -12,6 +12,7 @@ from .config import (
     DOWNLOAD_TIMEOUT,
     UPDATE_BAT_NAME,
     UPDATE_EXE_NAME,
+    VERSION_FETCH_ROUNDS,
     VERSION_MIRROR_TIMEOUT,
     VERSION_MIRROR_URLS,
     VERSION_TIMEOUT,
@@ -47,11 +48,12 @@ def fetch_version_info(url=VERSION_URL, timeout=VERSION_TIMEOUT):
             return json.load(f)
     candidates = [url] + [u for u in VERSION_MIRROR_URLS if u != url]
     last_err = None
-    for i, candidate in enumerate(candidates):
-        try:
-            return http_json(candidate, timeout=timeout if i == 0 else min(timeout, VERSION_MIRROR_TIMEOUT))
-        except Exception as e:  # 单个源失败才试下一个，最终失败向上抛
-            last_err = e
+    for _round in range(max(1, VERSION_FETCH_ROUNDS)):
+        for i, candidate in enumerate(candidates):
+            try:
+                return http_json(candidate, timeout=timeout if i == 0 else min(timeout, VERSION_MIRROR_TIMEOUT))
+            except Exception as e:  # 单个源失败才试下一个，最终失败向上抛
+                last_err = e
     raise last_err
 
 

@@ -52,7 +52,7 @@
 - R010 [2026-11-13] `无感知刷新` 自动轮不得设置等待光标或反复改写状态栏；数据未变不重建战绩表与会员表，保留滚动位置、搜索词、排序状态；仅首轮给「正在加载数据...」反馈，手动轮的反馈只走按钮「刷新中」旋转特效、不动状态栏（R039）
 - R011 [2026-11-11] `战绩排序` 近期战绩表头点击三态循环：升序 → 降序 → 恢复原始顺序；换列从升序开始；按 SORT_KEYS 原始数值排序，排序状态跨自动刷新保持；标题右侧固定显示「点击可排序」提示，不再显示 `(最近 N 场)` 数量文案
 - R012 [2026-11-11] `版本源` 客户端内置 APP_VERSION 与 CHANGELOG；GitHub main 分支根目录 version.json 是唯一服务器版本源（version / downloadUrl / releasePage / changelog）；发新版只改该文件并把 dota-stats.exe 作为同名 Release 附件上传并推送；config.json 可用 versionUrl 覆盖版本源、checkUpdate=0 关闭检查
-- R013 [2026-11-12] `版本检查` 启动后子线程读 version.json、独立 _updates 队列由主线程轮询（遵守 R009）；不主动弹任何更新窗口：右上角版本徽章常驻显示当前版本与服务器最新版本，并有检查中/已是最新/检查失败/未检查状态；仅远程版本更高时亮红点 + 红框 + 「点击更新」，用户点徽章才打开非模态可关闭的 UpdateWindow，不强制更新、不自动下载；`fetch_version_info` 主源 raw.githubusercontent 失败后按 `VERSION_MIRROR_URLS`（fastly.jsdelivr → cdn.jsdelivr，读同一 main 分支，`VERSION_MIRROR_TIMEOUT`=8s）依次回退，全部失败才向上抛最后一次异常；发版仍只改仓库根 version.json
+- R013 [2026-11-12] `版本检查` 启动后子线程读 version.json、独立 _updates 队列由主线程轮询（遵守 R009）；不主动弹任何更新窗口：右上角版本徽章常驻显示当前版本与服务器最新版本，并有检查中/已是最新/检查失败/未检查状态；仅远程版本更高时亮红点 + 红框 + 「点击更新」，用户点徽章才打开非模态可关闭的 UpdateWindow，不强制更新、不自动下载；`fetch_version_info` 主源 raw.githubusercontent 失败后按 `VERSION_MIRROR_URLS`（fastly.jsdelivr → cdn.jsdelivr，读同一 main 分支，`VERSION_MIRROR_TIMEOUT`=8s）依次回退，整轮（主源+镜像）全失败后再整轮重试 VERSION_FETCH_ROUNDS=2 次，仍全失败才向上抛最后一次异常；发版仍只改仓库根 version.json
 - R014 [2026-11-11] `自动更新` 点「立即更新」后台下载到 dota-stats.new.exe 并校验 MZ 头；点「重启并完成更新」后由纯 ASCII 的 _apply_update.bat 等主进程退出后覆盖 exe 并重启；源码运行模式降级为打开下载页
 - R015 [2026-11-11] `更新日志` 右上角「更新日志」展示本地内置 CHANGELOG（离线可用）并显示当前版本号；服务器 changelog 只用于新版本提示窗
 - R016 [2026-11-11] `仓库口径` node 仓库按 Public 口径维护，客户端依赖 raw.githubusercontent.com 的 version.json 与 /releases/latest/download/dota-stats.exe 两条匿名直链，版本清单与 Release 附件必须可匿名访问；仓库曾含密钥历史，改公开前须清史并 force push
