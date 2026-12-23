@@ -1,7 +1,7 @@
 """会员到期日：从 info.member.expireDateString 入库快照、读库展示、变更才重绘。
 
 口径：到期日字段进 profile.memberExpire；概览矩阵会员等级格「N 级」主行右侧
-同行显示三态（会员到期 YYYY-MM-DD / 会员未开通 / 占位空格）。界面只读本地库
+同行显示三态（有效期至 YYYY-MM-DD / 会员未开通 / 占位空格）。界面只读本地库
 快照，快照未变不重建卡片（R060 单一数据源 + R010 无感知刷新）。
 """
 import json
@@ -80,7 +80,7 @@ class TestExpireCardRows(unittest.TestCase):
         self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22,
                                 "member": {"enable": True,
                                            "expireDateString": "2027-01-18"}})
-        self.assertEqual(self._expire_label().cget("text"), "会员到期 2027-01-18")
+        self.assertEqual(self._expire_label().cget("text"), "有效期至 2027-01-18")
         self.assertEqual(self._expire_label().cget("style"), "CardSub.TLabel")
 
     def test_card_shows_disabled_member(self):
@@ -108,7 +108,7 @@ class TestExpireCardRows(unittest.TestCase):
             self.app.db_path, self.app.uid, "info",
             json.dumps(payload, ensure_ascii=False)), "同内容重复写库应幂等")
         self.app._on_data_info({"__db_written__": True, "changed": True})
-        self.assertEqual(self._expire_label().cget("text"), "会员到期 2027-01-18")
+        self.assertEqual(self._expire_label().cget("text"), "有效期至 2027-01-18")
         # 重渲染前打桩：changed=False 时直接返回，不读库不重绘
         with mock.patch.object(self.app, "_render_cards") as rc:
             self.app._on_data_info({"__db_written__": True, "changed": False})
@@ -120,7 +120,7 @@ class TestExpireCardRows(unittest.TestCase):
             self.app.db_path, self.app.uid, "info",
             json.dumps(payload2, ensure_ascii=False)))
         self.app._on_data_info({"__db_written__": True, "changed": True})
-        self.assertEqual(self._expire_label().cget("text"), "会员到期 2027-03-26")
+        self.assertEqual(self._expire_label().cget("text"), "有效期至 2027-03-26")
 
 
 if __name__ == "__main__":

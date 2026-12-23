@@ -216,7 +216,7 @@ class UIBuildMixin:
         )
         self.cards_frame.pack(fill="x", padx=S5, pady=(S3, S3))
         # 排名列放「签到积分」副行 + 未签到黄字提示，比其它列宽一些；
-        # 会员等级列带「到期 YYYY-MM-DD」副行，需要更宽。
+        # 会员等级列主行右侧带「有效期至 YYYY-MM-DD」，需要更宽。
         self.cards_widths = (130, 215, 205, 240, 120, 120)
         self.cards_headers = ("成员", "排名", "勇士等级", "会员等级", "总场次", "胜率")
         head = tk.Frame(self.cards_frame, bg=PANEL_SOFT)
@@ -676,7 +676,7 @@ class UIBuildMixin:
                     pending = ttk.Label(top_row, text=" ", style="CardWarn.TLabel")
                     pending.pack(side="left", anchor="s", padx=(S1, 0), pady=(0, 3))
                 elif i == 3:
-                    # 会员等级：主行「N 级」右侧同行显示「会员到期 YYYY-MM-DD」；
+                    # 会员等级：主行「N 级」右侧同行显示「有效期至 YYYY-MM-DD」；
                     # 副行仍是距下一级缺口（放大强调）
                     top_row = tk.Frame(cell, bg=PANEL)
                     top_row.pack(anchor="w", fill="x")
