@@ -142,6 +142,32 @@ class TestVersionLogic(unittest.TestCase):
             self.assertEqual(A.fetch_version_info(A.VERSION_URL), REMOTE)
         self.assertEqual(calls, [A.VERSION_URL, A.VERSION_MIRROR_URLS[0]], "主源失败后只试到第一个镜像")
 
+    def test_fetch_version_info_unwraps_contents_api_base64(self):
+        """备用源 contents API 返回 base64 包装的 JSON，必须解包成版本清单。"""
+        import base64
+        wrapped = {
+            "name": "version.json",
+            "encoding": "base64",
+            "content": base64.b64encode(json.dumps(REMOTE).encode("utf-8")).decode("ascii"),
+        }
+
+        def fake_http(url, timeout=None):
+            if url == A.VERSION_URL:
+                raise OSError("handshake timed out")
+            return wrapped
+
+        with mock.patch.object(A, "http_json", side_effect=fake_http):
+            got = A.fetch_version_info(A.VERSION_URL)
+        self.assertEqual(got["version"], REMOTE["version"])
+        self.assertEqual([e["version"] for e in got["changelog"]], ["1.9.9", "1.1.0"])
+
+    def test_fetch_version_info_mirrors_are_github_only(self):
+        """备用源只能走 GitHub 官方地址：jsDelivr @main 缓存 12 小时会返回旧版本。"""
+        for u in A.VERSION_MIRROR_URLS:
+            self.assertTrue(u.startswith("https://api.github.com/") or u.startswith("https://github.com/"),
+                            f"备用源不应依赖第三方 CDN：{u}")
+            self.assertNotIn("jsdelivr", u)
+
     def test_fetch_version_info_retries_whole_round_when_all_fail(self):
         """主源与镜像同一轮全失败时整轮重试，第二轮成功即返回。"""
         calls = []

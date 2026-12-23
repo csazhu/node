@@ -34,10 +34,13 @@ APP_VERSION = "1.2.8"
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
 # version.json 的备用源：GitHub 直链经代理偶发 TLS 握手超时（10 秒超时下约 1/4 失败），
-# 主源失败后按顺序再试镜像（镜像读同一 main 分支，发版仍只改仓库根 version.json）。
+# 主源失败后按顺序再试 GitHub 自己的备用接口（同源 main 分支，无第三方 CDN 缓存滞后）：
+#   1) contents API：返回 base64 包装的 JSON，由 fetch_version_info 解包；
+#   2) github.com raw 直链：HTML 页面重定向到 raw 内容，同样返回纯 JSON。
+# 曾用 jsDelivr 镜像，但 @main 路径缓存 12 小时，发版后旧版本残留会让客户端误判「已是最新」，已弃用。
 VERSION_MIRROR_URLS = (
-    "https://fastly.jsdelivr.net/gh/csazhu/node@main/version.json",
-    "https://cdn.jsdelivr.net/gh/csazhu/node@main/version.json",
+    "https://api.github.com/repos/csazhu/node/contents/version.json",
+    "https://github.com/csazhu/node/raw/main/version.json",
 )
 VERSION_TIMEOUT = 10.0         # 子线程检查，不阻塞启动；冷启动首请求实测约 5.2s
 VERSION_MIRROR_TIMEOUT = 8.0   # 备用源单次超时略短，离线时总耗时有界
@@ -52,8 +55,8 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
     {"version": "1.2.8", "date": "2026-12-23", "items": [
-        "修复右上角「最新版本」偶发显示「检查失败」：版本读取主源超时后自动改用 jsDelivr 备用镜像，主源与镜像整轮都失败还会再重试一轮",
-        "版本来源增加 fastly / cdn 两个 jsDelivr 镜像兜底，单个源超时缩短为 8 秒，网络抖动时更快恢复显示最新版本",
+        "修复右上角「最新版本」偶发显示「检查失败」：版本读取主源超时后自动改用 GitHub 备用接口，主源与备用接口整轮都失败还会再重试一轮",
+        "版本来源全部走 GitHub 官方地址（raw 主源 + contents API / github.com raw 备用），单个备用源超时 8 秒，网络抖动时更快恢复显示最新版本",
     ]},
     {"version": "1.2.7", "date": "2026-12-23", "items": [
         "概览区会员等级「N 级」右侧新增「有效期至 YYYY-MM-DD」，一眼看到会员还能用到哪天；未开通显示「会员未开通」",

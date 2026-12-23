@@ -1,5 +1,6 @@
 """版本与自动更新：版本比较、清单读取、下载校验、替换脚本生成。"""
 
+import base64
 import json
 import os
 import re
@@ -35,11 +36,25 @@ def is_newer(remote, local):
     return r + (0,) * (n - len(r)) > l + (0,) * (n - len(l))
 
 
+def _unwrap_version(info):
+    """GitHub contents API 返回 {"encoding": "base64", "content": ...}，解包成版本清单。
+
+    普通清单（含 version 字段）原样返回；内容解出来不是版本清单也原样返回，
+    交给调用方按缺字段处理，不在这里伪造错误。
+    """
+    if isinstance(info, dict) and "version" not in info and info.get("encoding") == "base64":
+        try:
+            return json.loads(base64.b64decode(info.get("content") or "").decode("utf-8"))
+        except Exception:
+            return info
+    return info
+
+
 def fetch_version_info(url=VERSION_URL, timeout=VERSION_TIMEOUT):
     """读取服务器版本清单；也接受本地路径 / file:// 便于离线验证。
 
     GitHub 直链经代理偶发 TLS 握手超时（约 1/4 失败），所以主源失败后
-    按顺序尝试 VERSION_MIRROR_URLS（同源 main 分支的 jsDelivr 镜像），
+    按顺序尝试 VERSION_MIRROR_URLS（GitHub 自己的 contents API / github.com raw），
     全部失败才抛出最后一次异常——调用方只看到「成功」或「最终失败」。
     """
     path = url[7:] if url.startswith("file://") else url
@@ -51,7 +66,9 @@ def fetch_version_info(url=VERSION_URL, timeout=VERSION_TIMEOUT):
     for _round in range(max(1, VERSION_FETCH_ROUNDS)):
         for i, candidate in enumerate(candidates):
             try:
-                return http_json(candidate, timeout=timeout if i == 0 else min(timeout, VERSION_MIRROR_TIMEOUT))
+                return _unwrap_version(
+                    http_json(candidate, timeout=timeout if i == 0 else min(timeout, VERSION_MIRROR_TIMEOUT))
+                )
             except Exception as e:  # 单个源失败才试下一个，最终失败向上抛
                 last_err = e
     raise last_err
