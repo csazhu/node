@@ -604,17 +604,24 @@ class UIRenderMixin:
     # ================= 通用表格填充（近期 / 最佳 共用） =================
     @staticmethod
     def _row_display_values(r, rank=0):
-        """展示 8 列：时间 / 排名 / 玩家 / 难度 / 英雄 / 时长 / 勇士积分 / 杀死助。
+        """展示 9 列：时间 / 排名 / 玩家 / 难度 / 英雄 / 时长 / 勇士积分 / 杀/死/助 / 效率。
 
         rank 是「当前排序下」的行号（1 起）：排序一变就重新编号，所以编号在
         填充时算，不能存进行数据里（存了就跟着行跑、排序后不会重排）。
+        效率 = 扣掉每日任务奖励后的勇士积分 / 小时（无则显示 '-'）。
         """
         hero = r["hero"] + ("  [觉醒]" if r["awaken"] else "") + ("  [掉线]" if r["disconnected"] else "")
+        eff = r.get("eff")
+        if eff is None:
+            sec = int(r.get("durationSec") or 0)
+            eff = (r.get("battlePoints", 0) - r.get("taskBonus", 0)) / (sec / 3600) if sec else None
+        eff_text = f"{round(eff)}" if eff is not None else "-"
         return (
             r["time"], str(rank), r.get("who", ""), r["difficulty"], hero,
             r["durationText"],
             f"+{r['battlePoints']}",
             f"{r['kills']}/{r['deaths']}/{r['assists']}",
+            eff_text,
         )
 
     def _fill_tree(self, tree, rows, sort_col, sort_state):

@@ -1234,5 +1234,76 @@ class TestAutoRefreshPersistence(unittest.TestCase):
         self.assertEqual(self.app.auto_var.get(), 0, "没能落盘时回落到 config 默认值")
 
 
+class TestEfficiencyColumn(unittest.TestCase):
+    """近期 / 最佳战绩末尾「效率」列：扣掉每日任务奖励后每小时的勇士积分。"""
+
+    def setUp(self):
+        self.root = A.tk.Tk()
+        self.root.withdraw()
+        self.tmpdir = tempfile.mkdtemp(prefix="dota-ui-eff-")
+        cfg = dict(CFG, dbPath=os.path.join(self.tmpdir, "ui.db"))
+        with mock.patch.object(
+            A, "load_json", side_effect=lambda name: dict(cfg) if name == "config.json" else HEROES
+        ):
+            self.app = A.App(self.root)
+        self.app.fetcher.fetch_recent = lambda: {"matches": []}
+
+    def tearDown(self):
+        self.app._on_close()
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_efficiency_is_last_column_with_correct_values(self):
+        rows = [
+            make_row("甲", bp=160, sec=600, difficulty="N8"),
+            make_row("乙", bp=120, sec=1800, difficulty="N8"),
+        ]
+        rows[0]["eff"] = A.match_efficiency(160, 100, 600)   # 360
+        rows[1]["eff"] = A.match_efficiency(120, 100, 1800)  # 40
+        self.app.rows = rows
+        self.app.apply_filter()
+        tree = self.app.tree
+        self.assertEqual(list(tree["columns"])[-1], "eff")
+        self.assertEqual(tree.heading("eff", "text"), "效率")
+        idx = list(tree["columns"]).index("eff")
+        vals = [tree.item(i, "values")[idx] for i in tree.get_children()]
+        self.assertEqual(vals, ["360", "40"])
+        # 最佳战绩表同样带效率列
+        self.app._render_best()
+        bidx = list(self.app.best_tree["columns"]).index("eff")
+        bvals = [self.app.best_tree.item(i, "values")[bidx]
+                 for i in self.app.best_tree.get_children()]
+        self.assertEqual(bvals, ["360", "40"])
+
+    def test_efficiency_sort_by_raw_value(self):
+        self.app.rows = []
+        for bp, sec, eff in ((150, 1800, 100), (700, 600, 600), (300, 1200, 300)):
+            r = make_row("甲", bp=bp, sec=sec, difficulty="N8")
+            r["eff"] = eff
+            self.app.rows.append(r)
+        self.app.apply_filter()
+        self.app._on_sort("eff")
+        idx = list(self.app.tree["columns"]).index("eff")
+        now = [self.app.tree.item(i, "values")[idx] for i in self.app.tree.get_children()]
+        self.assertEqual(now, ["100", "300", "600"])
+        self.assertIn("效率 ▲", str(self.app.lbl_sort_hint.cget("text")))
+
+    def test_efficiency_survives_auto_refresh_without_rebuild(self):
+        r = make_row("甲", bp=160, sec=600, difficulty="N8")
+        r["eff"] = A.match_efficiency(160, 100, 600)
+        self.app.rows = [r]
+        self.app.apply_filter()
+        ids = list(self.app.tree.get_children())
+        self.app.apply_filter()  # 数据未变
+        self.assertEqual(list(self.app.tree.get_children()), ids, "效率列不变不应重建行")
+
+    def test_missing_eff_shows_dash(self):
+        r = make_row("甲", bp=100, sec=0, difficulty="N8")
+        r["eff"] = None
+        self.app.rows = [r]
+        self.app.apply_filter()
+        idx = list(self.app.tree["columns"]).index("eff")
+        self.assertEqual(self.app.tree.item(self.app.tree.get_children()[0], "values")[idx], "-")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 """纯业务计算：游戏日、时长、战绩排序键与会员/勇士等级公式。"""
 
+import math
 from datetime import datetime, timedelta, timezone
 
 
@@ -59,7 +60,83 @@ SORT_KEYS = {
     "hdmg": lambda r: r.get("heroDamage", 0),
     "tdmg": lambda r: r.get("damageTaken", 0),
     "tower": lambda r: r.get("towerKills", 0),
+    "eff": lambda r: r["eff"] if r.get("eff") is not None
+    else match_efficiency(r.get("battlePoints"), r.get("taskBonus"), r.get("durationSec")),
 }
+
+
+# ================= 勇士积分拆包（每日任务奖励识别） =================
+# 公式来自游戏源码 game-end-point.ts：单场战斗分 score + 时间分 timePoints，
+# 先乘难度倍率与胜负倍率、四舍五入得 baseBattlePoints，再乘组队行为分倍率
+# 得 matchPoints；每日任务奖励（60 / 80 / 100）在其后直接相加，不参与倍率。
+# 所以 battlePoints = matchPoints + taskBonus，taskBonus ∈ {0, 60, 80, 100}。
+DIFFICULTY_MULT = {1: 1.2, 2: 1.4, 3: 1.6, 4: 1.8, 5: 2.0, 6: 2.2, 7: 2.3, 8: 2.4}
+TASK_BONUS_CHOICES = (0, 60, 80, 100)
+# 组队行为分倍率：1.1 / 1.0 / 0.8 / 0.5（单排恒为 1.0）
+CONDUCT_MULTS = (1.1, 1.0, 0.8, 0.5)
+
+
+def _js_round(x):
+    """对齐 JS Math.round（.5 向正无穷进位），Python 的 round 是银行家舍入。"""
+    return math.floor(x + 0.5)
+
+
+def _num(m, key):
+    try:
+        return float(m.get(key) or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def battle_score(match):
+    """单场战斗分（game-end-point.ts CalculatePlayerScore 的四舍五入结果）。"""
+    return _js_round(
+        math.sqrt(_num(match, "kills")) * 1.6
+        - math.sqrt(_num(match, "deaths")) * 0.6
+        + math.sqrt(_num(match, "assists")) * 1.6
+        + min(30, math.sqrt(_num(match, "heroDamage")) / 200)
+        + min(30, math.sqrt(_num(match, "damageTaken")) / 80)
+        + min(30, math.sqrt(_num(match, "healing")) / 60)
+        + math.sqrt(_num(match, "towerKills")) * 3
+        + min(25, math.sqrt(_num(match, "stuns")) / 3)
+    )
+
+
+def task_bonus(match, duration_sec, battle_points):
+    """反推这把勇士积分里含的每日任务奖励：0 / 60 / 80 / 100。
+
+    只有获胜且未掉线的对局才结算任务（源码 dailyTaskEligible）；
+    组队局（assists > 0 视为组队）行为分倍率可能吃 1.1/0.8/0.5，单排恒为 1.0。
+    无法还原（早期版本公式差异等）时保守返回 0。
+    """
+    if not match.get("win") or match.get("isDisconnected"):
+        return 0
+    diff = match.get("difficulty")
+    if diff not in DIFFICULTY_MULT:
+        return 0
+    bp = int(battle_points or 0)
+    sec = int(duration_sec or 0)
+    if bp <= 0:
+        return 0
+    score = battle_score(match)
+    time_points = _js_round(math.sqrt(sec / 60) * 3) if sec > 0 else 0
+    cms = CONDUCT_MULTS if _num(match, "assists") > 0 else (1.0,)
+    for time_mult in (1.0, 0.5, 0.0):
+        raw = max(0, _js_round((score + time_points * time_mult) * DIFFICULTY_MULT[diff]))
+        for cm in cms:
+            match_points = max(0, _js_round(raw * cm))
+            rest = bp - match_points
+            if rest in TASK_BONUS_CHOICES:
+                return rest
+    return 0
+
+
+def match_efficiency(battle_points, bonus, duration_sec):
+    """单场效率 = 扣掉任务奖励后的勇士积分 / 小时；时长为 0 时返回 0。"""
+    sec = int(duration_sec or 0)
+    if sec <= 0:
+        return 0.0
+    return (int(battle_points or 0) - int(bonus or 0)) / (sec / 3600)
 
 
 # ================= 等级经验规则 =================

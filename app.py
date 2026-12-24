@@ -74,6 +74,8 @@ from dota_stats.domain import (
     level_from_exp,
     level_need,
     local_time_str,
+    match_efficiency,
+    task_bonus,
 )
 from dota_stats.network import (
     DataFetcher,

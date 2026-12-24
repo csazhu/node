@@ -488,7 +488,7 @@ class UIBuildMixin:
         # 玩家列紧跟时间列；排名列紧跟在时间之后，按当前排序从 1 重新编号
         # 排名 / 难度 / 玩家 三列内容都短（1~2 位数字、N6~N8、2~4 字名字），
         # 统一收窄成同一宽度，把空间让给时间、英雄、积分等长内容列。
-        cols = ("time", "rank", "who", "difficulty", "hero", "duration", "bp", "kda")
+        cols = ("time", "rank", "who", "difficulty", "hero", "duration", "bp", "kda", "eff")
         headers = (
             ("time", "时间", 136),
             ("rank", "排名", SHORT_COL_WIDTH),
@@ -498,6 +498,7 @@ class UIBuildMixin:
             ("duration", "时长", 52),
             ("bp", "勇士积分", 68),
             ("kda", "杀/死/助", 86),
+            ("eff", "效率", 64),
         )
 
         self.rec_nb = ttk.Notebook(right, style="TNotebook")

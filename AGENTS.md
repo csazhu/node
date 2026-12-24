@@ -37,7 +37,7 @@
 - 勇士：`need(L→L+1)=100*L`，`cum(L)=50*L*(L-1)`（WARRIOR_STEP=100, WARRIOR_BASE=10）。校验：71→72 需 7100；总积分 248500+3211=251711 → 71 级。
 - 用户口述「0升1 1000 / 1升2 +50」是升级次数编号，与接口显示等级差一个起点偏移。
 - 会员预测按每日签到 100 经验（不计每月订阅 1000）；勇士每把约 105 分，且**必须计入**每日任务 `taskPoints`=300；场均时长取 recent 的 durationSec 均值。
-- 勇士表「是否是自己」默认勾选：起始等级置灰、按自己当前总积分起算；取消勾选则输入框置空由用户填，按整级边界起算；**升到等级默认 = 起始等级 +10**（仅当用户未手动填写时填充，自动刷新不覆盖已改值；显式取消勾选则清空两个等级框）。
+- 勇士表「是否是自己」默认勾选：起始等级置灰、按自己当前总积分起算；取消勾选则输入框置空由用户填，按整级边界起算；**升到等级默认 = 起始等级 +10**（仅当用户未手动填写时填充，自动刷新不覆盖已改值；显式取消勾选则清空两个等级框）；效率（战绩表末列）= 1 小时得分 = 扣掉每日任务奖励后的勇士积分 ÷ 小时，取整显示，任务奖励档位 60 / 80 / 100（R072）。
 ## 6. 规则清单（自动维护）
 <!-- RULES:START -->
 - R001 [2026-11-11] `上下文` 每轮会话先读 AGENTS.md，按 §7 索引按需定位代码，不重复通读大文件，以节约 token 与上下文
@@ -88,8 +88,8 @@
 - R046 [2026-11-13] `本地战绩库` storage.py 维护本地 SQLite matches.db（默认 APP_DIR，config.json 可用 dbPath 覆盖，*.db* 已加 .gitignore）：表 matches 存派生 game_date/game_month 与 raw_json 完整原始记录；唯一索引 UNIQUE(user_id, ended_at) + INSERT OR IGNORE 保证相同数据不重复插入，普通索引 (user_id, ended_at DESC)/(user_id, game_date)/(user_id, game_month)；每个线程各自建连接并设 busy_timeout；游戏日口径与 app.get_game_date 一致
 - R047 [2026-11-13] `取数架构` recent 接口由取数线程异步写库后只回 __db_written__ 信号（不把大对象带回主线程），每日统计/每月统计/战绩表一律走 _refresh_from_db() 从库读取；手动刷新与自动刷新共用该路径，接口失败仍显示库内历史；库签名 (场数, 最新 ended_at) 未变则跳过重绘（R010）；战绩表默认展示库内全部对局，不再只有 50 场
 - R048 [2026-11-13] `全量同步` 顶栏「同步」→ 非模态 SyncWindow →「全量同步历史对局」按钮 + 进度条：后台线程先补 recent 再按 ?page=nextPage 拉完 history 全链逐页写库，独立 _sync_results 队列由主线程 _poll_sync 更新进度（R009）；结束显示「同步完成 · 新增 X 场 · 本地共 Y 场」，失败显示错误并把按钮改为「重新同步」；关窗不中断收尾，只有关程序才 cancel
-- R049 [2026-11-13] `统计界面` 每日统计与每月统计用 ttk.Notebook 两个 tab（clam 的 TNotebook.Tab 必须成对覆盖 selected/active/disabled 深底浅字，R025）；表格固定预留 10 行高度（canvas 300px）+ 内部滚动；每日 tab 展示全部游戏日历史（范围下拉框已移除，默认全部）、任务分按当天有对局天数 × taskPoints 扣减，每月 tab 按自然月聚合全部历史、任务分按当月有对局天数 × taskPoints 扣减；两者共用 _render_stats_rows
-- R050 [2026-11-13] `测试隔离` GUI 测试的 config 必须带 dbPath 指向 tempfile 临时库（tests/test_ui.py、test_app.py、test_sync.py），避免测试写项目目录的 matches.db；新增 tests/test_storage.py（索引/幂等/日聚月聚）与 tests/test_sync.py（窗口状态/进度/失败重同步/读库渲染/下拉范围）
+- R049 [2026-11-13] `统计界面` 每日/每月统计用 ttk.Notebook 两 tab（Tab 需成对覆盖 selected/active/disabled，R025），固定 10 行高度 + 内部滚动，展示全部历史（每日按游戏日、每月按自然月），任务分按有对局天数 × taskPoints 扣减，共用 _render_stats_rows
+- R050 [2026-11-13] `测试隔离` GUI 测试的 config 必须带 dbPath 指向 tempfile 临时库，避免测试写项目目录的 matches.db
 - R051 [2026-11-13] `架构` app.py 只作兼容门面（re-export 旧名称 + main），实现按职责分在 dota_stats/：config 常量、domain 纯计算、network 取数与调度、updater 版本更新、theme 设计 token、windows 弹窗、ui_* 五个 App Mixin、app_core 组合 App；依赖方向 config/domain/theme → network → updater → windows → ui_* → app_core，禁止反向导入形成环，新增功能改对应模块、不得堆回 app.py
 - R052 [2026-11-13] `兼容契约` app.py 的 _FacadeModule.__setattr__ 把对 app 模块属性的赋值广播到所有 dota_stats 子模块，保证旧测试 mock.patch.object(app, 'http_json' / 'APP_DIR' / ...) 替换立刻生效且退出还原；不得删除该广播机制，tests/test_structure.py 守护门面导出、patch 广播、Mixin 组合与门面行数上限
 - R053 [2026-11-13] `打包` PyInstaller 入口仍是 app.py（build.bat 与 dota-stats.spec 无需改动），门面的静态 from-import 会自动收集 dota_stats 子模块；新增子模块不改打包命令，但必须重打包 exe 并确认产物生成
@@ -111,19 +111,19 @@
 - R069 [2026-12-20] `界面` 概览卡「勇士等级」格显示「N 级 (成员名)」（如 78 级 (猪猪)），目的是只截这一小列也能看出是谁的等级，不用整行截图；会员等级格保持「N 级」不带名字。左侧勇士表/会员预测表的摘要文案里也不要重复加名字（那里本来就在「自己勇士 / 当前」上下文里）
 - R070 [2026-12-23] `界面` 会员到期日：概览卡「会员等级」格主行「N 级」右侧同行显示「会员到期 YYYY-MM-DD」（domain.member_expire_text 取 info.member.expireDateString 前 10 位；enable=false 显示「会员未开通」、缺失用占位空格保行高），随 info 快照落库 api_snapshots，界面只读库且内容未变不重绘（R060/R010），memberExpire 纳入 _render_cards 签名
 - R071 [2026-12-23] `界面` 未加点提示：概览卡成员格主行成员名右侧同行显示黄色小字「（N 点还没加）」（CardWarn 样式，数据取 info.useableLevel，domain.pending_point_text 仅在 ≥1 时生成文案，0/缺失显示占位空格），随 info 快照只读库渲染且 pendingPoint 纳入 _render_cards 签名；cells[0] 为三元组 (成员名, 个人等级, 未加点提示)
+- R072 [2026-12-24] `界面` 战绩效率列：近期战绩与最佳战绩表格最后新增「效率」列（eff），口径 = 扣掉每日任务奖励后的勇士积分 ÷ 小时，显示取整、表头可三态排序（SORT_KEYS['eff'] 用原始数值）；任务奖励识别由 domain.task_bonus 按游戏源码公式反推——单排行为分恒 1.0、组队（assists>0）试 1.1/1.0/0.8/0.5，难度倍率 1.2~2.4、胜负倍率 1/0.5、掉线时间分 0，battlePoints - matchPoints ∈ {0,60,80,100} 即任务奖励；仅获胜且未掉线才结算任务，无法还原的早期对局按 0 处理；每日/每月统计的 300 分固定口径保持不变
 <!-- RULES:END -->
 ## 7. 代码索引（按需定位，别通读）
 - 入口 `app.py`（约 174 行门面）：re-export 全部旧名称、`_FacadeModule` patch 广播（R052）、`main()`（启动后调 `App.start_version_check`）；PyInstaller 仍以它为入口（R053）。
 - `dota_stats/config.py`：APP_DIR、API/Firebase/token/超时/重试/自动刷新/版本常量、`UA`、`APP_VERSION`、`CHANGELOG`、`load_json`。
-- `dota_stats/domain.py`：`get_game_date` / `local_time_str` / `fmt_duration` / `_difficulty_sort_key` / `SORT_KEYS` / MEMBER_*、WARRIOR_* / `level_need` / `level_cum` / `level_from_exp`（§5 公式）/ `total_level`（勇士+会员等级）/ `checkin_summary`（签到板积分与今日是否已签到，R069）。
+- `dota_stats/domain.py`：`get_game_date` / `local_time_str` / `fmt_duration` / `_difficulty_sort_key` / `SORT_KEYS` / MEMBER_*、WARRIOR_* / `level_need` / `level_cum` / `level_from_exp`（§5）/ `total_level` / `checkin_summary` / `task_bonus` + `battle_score` + `match_efficiency`（勇士积分拆包任务奖励与每场效率，R072）。
 - `dota_stats/network.py`：`configure_proxy` / `_normalize_proxy` / `_env_proxy_settings` / `_config_proxy_settings` / `_proxy_host` / `_build_opener` / `_ProxyOpener`（保持 `_opener` 对象身份以便 R052 patch）/ `_opener` / `http_json` / `refresh_id_token` / `api_get` / `DataFetcher`（fetch_ranking/info/recent/history、derive_rows_days、build_profile、collect）/ `FetchCancelled` / `fetch_with_retry` / `RefreshController`。
 - `dota_stats/updater.py`：`version_tuple` / `is_newer` / `fetch_version_info` / `new_changelog_entries` / `download_file` / `build_update_bat` / `apply_update`；服务器清单 `version.json`（R012）。
 - `dota_stats/theme.py`：BG/PANEL/PANEL_SOFT/LINE/TEXT/MUTED/FAINT/ACCENT、S1~S5、FONT_UI/FONT_NUM、BTN_HOVER/PRESSED、FULL/FULL_BG（满级高亮）、BADGE_ALERT_* 等设计 token（口径见 §9）；`_divider`、`_display_width`、`_changelog_lines` / `_changelog_metrics` / `_render_changelog`。
 - `dota_stats/windows.py`：`ChangelogWindow`（`_arm_outside_close` / `_close_if_focus_left` 点击窗口外关闭，`App.btn_changelog` 是入口）/ `UpdateWindow` / `SyncWindow`（三人同步入口 + self「无需同步」+ set_busy / set_progress / set_done / set_error）/ `ImportWindow`（config.json + matches.db 两行导入与状态）/ `PropertyWindow`（`_reload` / `_configure_cols` / `_on_mousewheel`：26 项属性按三类分组、属性名列 196px / 每人 112px 按人数动态收窄，滚轮绑 Toplevel 层并 break，`_place_on_master` 居中等高、满级 8 金黄高亮（R062/R063/R065~R067）。
 - `dota_stats/identity.py`：`load` / `save` / `read_config` / `read_db_count` / `import_person`（identities.json 身份识别、文件校验、对局合并排重，R061）；`dota_stats/properties.py`：`PROPERTY_ROWS` / `PROPERTY_GROUPS` / `property_group` / `grouped_rows` / `level_map` / `display_level`（26 项属性、等级映射与三类分组，R063/R065）。
 - `App` 由 6 个 Mixin 组合，按功能定位：`ui_build.py`（`_build_ui`、版本徽章与表格构建、文本选择/滚轮、clam 状态映射、Notebook 统计表）、`ui_fetch.py`（`refresh` / `_begin_fetch` / `_poll_results` / `_finish*`、自动刷新开关持久化、刷新中旋转特效）、`ui_render.py`（概览卡、会员/勇士表、每日/每月统计、三态排序与过滤、滚动恢复）、`ui_version.py`（徽章状态、检查/更新队列、下载与重启）、`ui_sync.py`（`_show_sync_window` / `_start_full_sync` / `_poll_sync`）、`ui_people.py`（身份/导入/加点窗口与 `_update_who_options`，R061~R063）；`dota_stats/app_core.py` 定义 `App`（`__init__` 状态初始化、`_on_close`）。
-- `storage.py`（本地 SQLite 战绩库）：`init_db` / `upsert_matches`（唯一索引 + INSERT OR IGNORE 幂等）/ `fetch_matches` / `daily_stats` / `monthly_stats` / `stats_signature` / `get_meta` / `set_meta` / `indexes`（sync_meta 同时存放 UI 偏好 pref_auto_refresh，见 R005）；索引与库路径口径见 R046。
-- `tests/test_app.py`（等级/重试/调度/GUI 冒烟）、`test_ui.py`（排序、无感知刷新、手动刷新、开关持久化）、`test_version.py`（版本检查/下载/弹窗）、`test_storage.py`（SQLite 幂等）、`test_sync.py`（同步与读库渲染）、`test_people.py`（多人身份导入/排重/加点窗口/右键筛选，R061~R064）、`test_structure.py`（门面兼容契约回归，R052）、`test_proxy.py`（config 代理与 opener 重建）、`test_rules.py`（规则脚本）；`tools/rule.py` 维护 §6 规则清单。
+- `storage.py`（本地 SQLite 战绩库）：`init_db` / `upsert_matches`（唯一索引 + INSERT OR IGNORE 幂等）/ `fetch_matches` / `daily_stats` / `monthly_stats` / `stats_signature` / `get_meta` / `set_meta` / `indexes`（sync_meta 同时存放 UI 偏好 pref_auto_refresh，见 R005）；索引与库路径口径见 R046。 `tests/`：test_app、test_ui（排序/无感知刷新/效率列）、test_efficiency（任务奖励与效率）、test_version、test_storage、test_sync、test_people、test_structure、test_proxy、test_rules；`tools/rule.py` 维护 §6。
 ## 8. 用户偏好
 - 迭代方式：给出口径 + 排版要求，直接改代码并重打包 exe；细节（高度、默认值）由助手把控。密钥文件（config.json、node.rar）只放本地、不提交，仓库按公开口径维护；更新提示不要主动弹窗打扰，用右上角红点等显眼标记引导手动点击（2026-11-12）。
 ## 9. 设计上下文（UI 设计系统技能）

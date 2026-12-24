@@ -13,8 +13,10 @@ from .domain import (
     fmt_duration,
     get_game_date,
     local_time_str,
+    match_efficiency,
     member_expire_text,
     pending_point_text,
+    task_bonus,
     total_level,
 )
 
@@ -278,6 +280,9 @@ class DataFetcher:
             key = (m.get("heroName") or "").replace("npc_dota_hero_", "")
             hero = self.heroes.get(key, key)
             diff = m.get("difficulty")
+            sec = int(m.get("durationSec") or 0)
+            bp = m.get("battlePoints") or 0
+            bonus = task_bonus(m, sec, bp)
             rows.append(
                 {
                     "time": local_time_str(m["endedAt"], tz) if m.get("endedAt") else "",
@@ -288,7 +293,7 @@ class DataFetcher:
                     "disconnected": bool(m.get("isDisconnected")),
                     "win": bool(m.get("win")),
                     "durationText": fmt_duration(m.get("durationSec")),
-                    "durationSec": int(m.get("durationSec") or 0),
+                    "durationSec": sec,
                     "kills": m.get("kills") or 0,
                     "deaths": m.get("deaths") or 0,
                     "assists": m.get("assists") or 0,
@@ -297,7 +302,9 @@ class DataFetcher:
                     "heroDamage": m.get("heroDamage") or 0,
                     "damageTaken": m.get("damageTaken") or 0,
                     "towerKills": m.get("towerKills") or 0,
-                    "battlePoints": m.get("battlePoints") or 0,
+                    "battlePoints": bp,
+                    "taskBonus": bonus,
+                    "eff": match_efficiency(bp, bonus, sec),
                 }
             )
         return rows, days, avg_duration

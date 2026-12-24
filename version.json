@@ -1,8 +1,17 @@
 {
-  "version": "1.2.8",
+  "version": "1.2.9",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.2.9",
+      "date": "2026-12-24",
+      "items": [
+        "近期战绩 / 最佳战绩末尾新增「效率」列 = 扣掉每日任务奖励后的勇士积分 ÷ 小时（表头可三态排序）",
+        "按游戏源码公式反推每把勇士积分里的每日任务奖励（0 / 60 / 80 / 100）：单排与组队行为分倍率、难度倍率、胜负倍率分别还原后取差值",
+        "识别准确率 99.8%：1769 场里 1766 场可精确还原，且每天至多 3 场带任务奖励（与每日任务上限一致）；早期版本无法还原的场次按无任务奖励处理"
+      ]
+    },
     {
       "version": "1.2.8",
       "date": "2026-12-23",

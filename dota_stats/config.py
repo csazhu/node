@@ -29,7 +29,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.2.8"
+APP_VERSION = "1.2.9"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -54,6 +54,11 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.2.9", "date": "2026-12-24", "items": [
+        "近期战绩 / 最佳战绩末尾新增「效率」列 = 扣掉每日任务奖励后的勇士积分 ÷ 小时（表头可三态排序）",
+        "按游戏源码公式反推每把勇士积分里的每日任务奖励（0 / 60 / 80 / 100）：单排与组队行为分倍率、难度倍率、胜负倍率分别还原后取差值",
+        "识别准确率 99.8%：1769 场里 1766 场可精确还原，且每天至多 3 场带任务奖励（与每日任务上限一致）；早期版本无法还原的场次按无任务奖励处理",
+    ]},
     {"version": "1.2.8", "date": "2026-12-23", "items": [
         "修复右上角「最新版本」偶发显示「检查失败」：版本读取主源超时后自动改用 GitHub 备用接口，主源与备用接口整轮都失败还会再重试一轮",
         "版本来源全部走 GitHub 官方地址（raw 主源 + contents API / github.com raw 备用），单个备用源超时 8 秒，网络抖动时更快恢复显示最新版本",
