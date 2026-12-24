@@ -88,7 +88,7 @@
 - R046 [2026-11-13] `本地战绩库` storage.py 维护本地 SQLite matches.db（默认 APP_DIR，config.json 可用 dbPath 覆盖，*.db* 已加 .gitignore）：表 matches 存派生 game_date/game_month 与 raw_json 完整原始记录；唯一索引 UNIQUE(user_id, ended_at) + INSERT OR IGNORE 保证相同数据不重复插入，普通索引 (user_id, ended_at DESC)/(user_id, game_date)/(user_id, game_month)；每个线程各自建连接并设 busy_timeout；游戏日口径与 app.get_game_date 一致
 - R047 [2026-11-13] `取数架构` recent 接口由取数线程异步写库后只回 __db_written__ 信号（不把大对象带回主线程），每日统计/每月统计/战绩表一律走 _refresh_from_db() 从库读取；手动刷新与自动刷新共用该路径，接口失败仍显示库内历史；库签名 (场数, 最新 ended_at) 未变则跳过重绘（R010）；战绩表默认展示库内全部对局，不再只有 50 场
 - R048 [2026-11-13] `全量同步` 顶栏「同步」→ 非模态 SyncWindow →「全量同步历史对局」按钮 + 进度条：后台线程先补 recent 再按 ?page=nextPage 拉完 history 全链逐页写库，独立 _sync_results 队列由主线程 _poll_sync 更新进度（R009）；结束显示「同步完成 · 新增 X 场 · 本地共 Y 场」，失败显示错误并把按钮改为「重新同步」；关窗不中断收尾，只有关程序才 cancel
-- R049 [2026-11-13] `统计界面` 每日/每月统计用 ttk.Notebook 两 tab（Tab 需成对覆盖 selected/active/disabled，R025），固定 10 行高度 + 内部滚动，展示全部历史（每日按游戏日、每月按自然月），任务分按有对局天数 × taskPoints 扣减，共用 _render_stats_rows
+- R049 [2026-11-13] `统计界面` 每日/每月统计用 ttk.Notebook 两 tab（Tab 需成对覆盖 selected/active/disabled，R025），固定 10 行高度 + 内部滚动，展示全部历史（每日按游戏日、每月按自然月），效率与战绩表同口径：逐场扣实际任务奖励（daily_stats/monthly_stats 汇总 domain.task_bonus，R072），共用 _render_stats_rows
 - R050 [2026-11-13] `测试隔离` GUI 测试的 config 必须带 dbPath 指向 tempfile 临时库，避免测试写项目目录的 matches.db
 - R051 [2026-11-13] `架构` app.py 只作兼容门面（re-export 旧名称 + main），实现按职责分在 dota_stats/：config 常量、domain 纯计算、network 取数与调度、updater 版本更新、theme 设计 token、windows 弹窗、ui_* 五个 App Mixin、app_core 组合 App；依赖方向 config/domain/theme → network → updater → windows → ui_* → app_core，禁止反向导入形成环，新增功能改对应模块、不得堆回 app.py
 - R052 [2026-11-13] `兼容契约` app.py 的 _FacadeModule.__setattr__ 把对 app 模块属性的赋值广播到所有 dota_stats 子模块，保证旧测试 mock.patch.object(app, 'http_json' / 'APP_DIR' / ...) 替换立刻生效且退出还原；不得删除该广播机制，tests/test_structure.py 守护门面导出、patch 广播、Mixin 组合与门面行数上限
@@ -111,7 +111,7 @@
 - R069 [2026-12-20] `界面` 概览卡「勇士等级」格显示「N 级 (成员名)」（如 78 级 (猪猪)），目的是只截这一小列也能看出是谁的等级，不用整行截图；会员等级格保持「N 级」不带名字。左侧勇士表/会员预测表的摘要文案里也不要重复加名字（那里本来就在「自己勇士 / 当前」上下文里）
 - R070 [2026-12-23] `界面` 会员到期日：概览卡「会员等级」格主行「N 级」右侧同行显示「会员到期 YYYY-MM-DD」（domain.member_expire_text 取 info.member.expireDateString 前 10 位；enable=false 显示「会员未开通」、缺失用占位空格保行高），随 info 快照落库 api_snapshots，界面只读库且内容未变不重绘（R060/R010），memberExpire 纳入 _render_cards 签名
 - R071 [2026-12-23] `界面` 未加点提示：概览卡成员格主行成员名右侧同行显示黄色小字「（N 点还没加）」（CardWarn 样式，数据取 info.useableLevel，domain.pending_point_text 仅在 ≥1 时生成文案，0/缺失显示占位空格），随 info 快照只读库渲染且 pendingPoint 纳入 _render_cards 签名；cells[0] 为三元组 (成员名, 个人等级, 未加点提示)
-- R072 [2026-12-24] `界面` 战绩效率列：近期战绩与最佳战绩表格最后新增「效率」列（eff），口径 = 扣掉每日任务奖励后的勇士积分 ÷ 小时，显示取整、表头可三态排序（SORT_KEYS['eff'] 用原始数值）；任务奖励识别由 domain.task_bonus 按游戏源码公式反推——单排行为分恒 1.0、组队（assists>0）试 1.1/1.0/0.8/0.5，难度倍率 1.2~2.4、胜负倍率 1/0.5、掉线时间分 0，battlePoints - matchPoints ∈ {0,60,80,100} 即任务奖励；仅获胜且未掉线才结算任务，无法还原的早期对局按 0 处理；每日/每月统计的 300 分固定口径保持不变
+- R072 [2026-12-24] `界面` 战绩效率列：近期战绩与最佳战绩表格最后新增「效率」列（eff），口径 = 扣掉每日任务奖励后的勇士积分 ÷ 小时，显示取整、表头可三态排序（SORT_KEYS['eff'] 用原始数值）；任务奖励识别由 domain.task_bonus 按游戏源码公式反推——单排行为分恒 1.0、组队（assists>0）试 1.1/1.0/0.8/0.5，难度倍率 1.2~2.4、胜负倍率 1/0.5、掉线时间分 0，battlePoints - matchPoints ∈ {0,60,80,100} 即任务奖励；仅获胜且未掉线才结算任务，无法还原的早期对局按 0 处理；每日/每月统计效率同步改为逐场扣实际任务奖励（原「有对局天数×taskPoints」300 分固定口径作废，taskPoints 仅剩勇士预测使用）
 <!-- RULES:END -->
 ## 7. 代码索引（按需定位，别通读）
 - 入口 `app.py`（约 174 行门面）：re-export 全部旧名称、`_FacadeModule` patch 广播（R052）、`main()`（启动后调 `App.start_version_check`）；PyInstaller 仍以它为入口（R053）。

@@ -245,7 +245,6 @@ class DataFetcher:
 
         tz = timezone(timedelta(hours=self.cfg.get("tzOffset", 8)))
         start_hour = self.cfg.get("gameDayStartHour", 8)
-        task_points = self.cfg.get("taskPoints", 300)
 
         # 每日统计
         by_date = {}
@@ -253,17 +252,20 @@ class DataFetcher:
             if not m.get("endedAt"):
                 continue
             d = get_game_date(m["endedAt"], tz, start_hour)
-            e = by_date.setdefault(d, {"count": 0, "points": 0, "minutes": 0.0})
+            e = by_date.setdefault(d, {"count": 0, "points": 0, "minutes": 0.0, "bonus": 0})
             e["count"] += 1
             e["points"] += int(m.get("battlePoints") or 0)
             e["minutes"] += (m.get("durationSec") or 0) / 60
+            e["bonus"] += task_bonus(
+                m, int(m.get("durationSec") or 0), int(m.get("battlePoints") or 0)
+            )
 
         days = []
         for d in sorted(by_date, reverse=True):
             e = by_date[d]
             total_min = round(e["minutes"])
             h, m = divmod(total_min, 60)
-            eff = (e["points"] - task_points) / (e["minutes"] / 60) if e["minutes"] else 0
+            eff = (e["points"] - e["bonus"]) / (e["minutes"] / 60) if e["minutes"] else 0
             days.append(
                 {
                     "date": d,

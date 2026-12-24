@@ -62,19 +62,29 @@ class TestStorage(unittest.TestCase):
         self.assertEqual(storage.game_date_of("2026-11-03T23:00:00.000Z"), "2026-11-03")
 
     def test_daily_and_monthly_stats(self):
+        # 与 tests/test_efficiency 同款合成局：N8 胜、600 秒、bp=160 含 100 任务奖励
+        bonus_match = dict(
+            match("2026-11-04T12:00:00.000Z", bp=160, sec=600),
+            kills=100, deaths=0, assists=0, difficulty=8, durationSec=600,
+            heroDamage=0, damageTaken=0, healing=0, towerKills=0, stuns=0,
+        )
         storage.upsert_matches(self.db, "u1", [
             match("2026-11-04T14:00:00.000Z", bp=108, sec=698),
-            match("2026-11-04T10:00:00.000Z", bp=120, sec=1200),
+            bonus_match,
             match("2026-10-20T10:00:00.000Z", bp=95, sec=900),
         ])
-        days = storage.daily_stats(self.db, "u1", task_points=300)
+        days = storage.daily_stats(self.db, "u1")
         self.assertEqual([d["date"] for d in days], ["2026-11-04", "2026-10-20"])
         self.assertEqual(days[0]["count"], 2)
-        self.assertEqual(days[0]["points"], 228)
-        self.assertEqual(days[0]["time"], "32分")
-        months = storage.monthly_stats(self.db, "u1", task_points=300)
+        self.assertEqual(days[0]["points"], 268)
+        self.assertEqual(days[0]["time"], "22分")
+        # 效率按逐场任务奖励扣减：(268 - 100) / (1298/3600)，而不是扣固定 300
+        self.assertAlmostEqual(days[0]["eff"], 168 / (1298 / 3600), places=4)
+        self.assertAlmostEqual(days[1]["eff"], 95 / (900 / 3600), places=4)
+        months = storage.monthly_stats(self.db, "u1")
         self.assertEqual([m["date"] for m in months], ["2026-11", "2026-10"])
         self.assertEqual(months[0]["count"], 2)
+        self.assertAlmostEqual(months[0]["eff"], 168 / (1298 / 3600), places=4)
         # 最近 1 个游戏日：只保留 11-04 的两场
         self.assertEqual([d["date"] for d in storage.daily_stats(self.db, "u1", days=1)],
                          ["2026-11-04"])

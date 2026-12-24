@@ -383,10 +383,10 @@ class UIFetchMixin:
                     r["who"] = who
                     r["sort_time"] = r.get("time", "")
                 rows.extend(part_rows)
-                for d in storage.daily_stats(self.db_path, uid, self.task_points, days=None):
+                for d in storage.daily_stats(self.db_path, uid, days=None):
                     d["uid"], d["who"] = uid, who
                     days.append(d)
-                for m in storage.monthly_stats(self.db_path, uid, self.task_points):
+                for m in storage.monthly_stats(self.db_path, uid):
                     m["uid"], m["who"] = uid, who
                     months.append(m)
                 avgs.append(avg)

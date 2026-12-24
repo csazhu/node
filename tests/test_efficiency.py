@@ -67,6 +67,20 @@ class TestTaskBonus(unittest.TestCase):
         r = {"battlePoints": 120, "taskBonus": 60, "durationSec": 1800}
         self.assertAlmostEqual(domain.SORT_KEYS["eff"](r), 120.0)
 
+    def test_days_efficiency_deducts_each_match_bonus(self):
+        """每日统计效率与战绩表同口径：逐场扣实际任务奖励，不再扣固定 300。"""
+        f = DataFetcher({"userId": "1", "tzOffset": 8, "gameDayStartHour": 8}, {})
+        base = dict(match(heroName="npc_dota_hero_nevermore", level=1, lastHits=1,
+                          totalGoldEarned=1, awaken=0, version="v5.80"),
+                    endedAt="2026-12-01T00:00:00Z")
+        with_bonus = dict(base, battlePoints=160)   # 60 + 100 任务
+        no_bonus = dict(base, endedAt="2026-12-01T02:00:00Z", battlePoints=60)
+        _, days, _ = f.derive_rows_days({"matches": [with_bonus, no_bonus]})
+        d = days[0]
+        self.assertEqual(d["count"], 2)
+        self.assertEqual(d["points"], 220)
+        self.assertAlmostEqual(d["eff"], 120 / (1200 / 3600), places=4)
+
 
 if __name__ == "__main__":
     unittest.main()

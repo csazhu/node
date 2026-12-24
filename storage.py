@@ -13,6 +13,8 @@ import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
+from dota_stats.domain import task_bonus
+
 DB_FILE_NAME = "matches.db"
 
 SCHEMA = """
@@ -225,10 +227,35 @@ def _fmt_time(sec):
     return f"{h}时{m}分" if h else f"{m}分"
 
 
-def daily_stats(db_path, user_id, task_points=300, days=None):
+def _bonus_sums(db_path, user_id, key_col, start=None):
+    """按 game_date / game_month 汇总每场反推出的每日任务奖励之和。
+
+    任务奖励逐场不同（0 / 60 / 80 / 100），且要按对局原始字段走公式拆包，
+    SQL 聚合算不了，只能把 raw_json 读回 Python 用 domain.task_bonus 算。
+    """
+    sql = f"SELECT {key_col}, duration_sec, battle_points, raw_json FROM matches WHERE user_id=?"
+    args = [str(user_id)]
+    if start:
+        sql += " AND game_date>=?"
+        args.append(start)
+    with connect(db_path) as conn:
+        rows = conn.execute(sql, args).fetchall()
+    out = {}
+    for key, sec, bp, raw in rows:
+        try:
+            m = json.loads(raw)
+        except (TypeError, ValueError):
+            m = {}
+        if not isinstance(m, dict):
+            m = {}
+        out[key] = out.get(key, 0) + task_bonus(m, sec, bp)
+    return out
+
+
+def daily_stats(db_path, user_id, days=None):
     """每日统计：与 derive_rows_days 的 days 结构完全一致。
 
-    eff = (当日积分 - 每日任务分) / 当日游戏小时数，沿用现有口径。
+    eff = (当日积分 - 当日各场实际任务奖励之和) / 当日游戏小时数。
     """
     start = _range_start(db_path, user_id, days)
     sql = (
@@ -242,6 +269,7 @@ def daily_stats(db_path, user_id, task_points=300, days=None):
     sql += " GROUP BY game_date ORDER BY game_date DESC"
     with connect(db_path) as conn:
         rows = conn.execute(sql, args).fetchall()
+    bonuses = _bonus_sums(db_path, user_id, "game_date", start)
     out = []
     for date, count, points, sec in rows:
         points, sec = int(points or 0), sec or 0
@@ -251,23 +279,24 @@ def daily_stats(db_path, user_id, task_points=300, days=None):
             "count": count,
             "points": points,
             "time": _fmt_time(sec),
-            "eff": (points - task_points) / hours if hours else 0,
+            "eff": (points - bonuses.get(date, 0)) / hours if hours else 0,
             "sec": sec,
         })
     return out
 
 
-def monthly_stats(db_path, user_id, task_points=300):
-    """每月统计：按自然月聚合；任务分按当月有对局的游戏日数累加。"""
+def monthly_stats(db_path, user_id):
+    """每月统计：按自然月聚合；任务奖励同样按当月各场实际识别值累加。"""
     with connect(db_path) as conn:
         rows = conn.execute(
-            "SELECT game_month, COUNT(*), SUM(battle_points), SUM(duration_sec), "
-            "COUNT(DISTINCT game_date) FROM matches WHERE user_id=? "
+            "SELECT game_month, COUNT(*), SUM(battle_points), SUM(duration_sec) "
+            "FROM matches WHERE user_id=? "
             "GROUP BY game_month ORDER BY game_month DESC",
             (str(user_id),),
         ).fetchall()
+    bonuses = _bonus_sums(db_path, user_id, "game_month")
     out = []
-    for month, count, points, sec, day_count in rows:
+    for month, count, points, sec in rows:
         points, sec = int(points or 0), sec or 0
         hours = sec / 3600
         out.append({
@@ -275,7 +304,7 @@ def monthly_stats(db_path, user_id, task_points=300):
             "count": count,
             "points": points,
             "time": _fmt_time(sec),
-            "eff": (points - task_points * (day_count or 1)) / hours if hours else 0,
+            "eff": (points - bonuses.get(month, 0)) / hours if hours else 0,
             "sec": sec,
         })
     return out
