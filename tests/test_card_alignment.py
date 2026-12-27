@@ -2,7 +2,8 @@
 
 旧实现每人一个独立 tk.Frame，各自 minsize=130；成员格多出未加点黄字后
 请求宽度 185 > 130，只有那一行列 0 被撑到 205，与表头及其它行错开。
-现改为所有行与表头直接挂在 cards_frame 的同一个 grid 上（R065）。
+表头若也套一层独立 head Frame，则按 minsize 分列，和数据行仍整体偏移。
+现表头 Label 与所有数据格直接挂在 cards_frame 的同一个 grid 上（R065）。
 """
 import os
 import shutil
@@ -43,9 +44,11 @@ class TestCardAlignment(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _col_starts(self, row):
+        """该行各列文字的真实屏幕起点（表头用 Label 内边距，数据格用 grid 外边距）。"""
         cf = self.app.cards_frame
-        ncols = len(self.app.cards_headers)
-        return [cf.grid_bbox(i, row)[0] for i in range(ncols)]
+        slaves = cf.grid_slaves(row=row)
+        return [w.winfo_rootx() + int(str(w.cget("padx") or 0))
+                for w in sorted(slaves, key=lambda w: w.grid_info()["column"])]
 
     def test_pending_point_keeps_all_rows_aligned_with_header(self):
         self.root.deiconify()
@@ -66,8 +69,9 @@ class TestCardAlignment(unittest.TestCase):
         self.root.deiconify()
         self.app._build_overview_rows()
         self.root.update_idletasks()
-        # 表头 + 每人 ncols 个格 + 每人 1 条分隔线，重建不得残留旧行
-        expected = 1 + len(self.app.identities) * (len(self.app.cards_headers) + 1)
+        # ncols 个表头 Label + 每人 ncols 个格 + 每人 1 条分隔线，重建不得残留旧行
+        ncols = len(self.app.cards_headers)
+        expected = ncols + len(self.app.identities) * (ncols + 1)
         self.assertEqual(len(self.app.cards_frame.grid_slaves()), expected)
 
 

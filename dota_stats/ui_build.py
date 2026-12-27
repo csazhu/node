@@ -219,17 +219,17 @@ class UIBuildMixin:
         # 会员等级列主行右侧带「有效期至 YYYY-MM-DD」，需要更宽。
         self.cards_widths = (130, 215, 205, 240, 120, 120)
         self.cards_headers = ("成员", "排名", "勇士等级", "会员等级", "总场次", "胜率")
-        head = tk.Frame(self.cards_frame, bg=PANEL_SOFT)
-        head.grid(row=0, column=0, columnspan=len(self.cards_headers), sticky="ew")
-        # 表头、数据行、外层容器必须用同一套列宽，否则副文本（距下一级还差）
-        # 会串到相邻列下方，视觉上像没对齐。统一三个层级的 columnconfigure。
-        for widget in (self.cards_frame, head):
-            for i, w in enumerate(self.cards_widths):
-                widget.columnconfigure(i, minsize=w, weight=1 if i in (2, 3) else 0)
+        # 表头与所有数据行必须直接挂在 cards_frame 同一个 grid 上共享列宽，
+        # 不能再套一层独立 head Frame——head 自己按 minsize 分列，一旦数据行
+        # 内容把某列撑宽，表头与数据就会整体错位（R065）。
+        for i, w in enumerate(self.cards_widths):
+            self.cards_frame.columnconfigure(i, minsize=w, weight=1 if i in (2, 3) else 0)
+        # 用 Label 内边距代替 grid 外边距，让 PANEL_SOFT 表头通栏无缝隙，
+        # 文字左起点与数据格（grid padx=S3）保持一致。
         for i, text in enumerate(self.cards_headers):
-            tk.Label(head, text=text, bg=PANEL_SOFT, fg=MUTED,
-                     font=(FONT_UI, 9, "bold"), anchor="w").grid(
-                row=0, column=i, sticky="ew", padx=(S3, S2), pady=(S1, S1))
+            tk.Label(self.cards_frame, text=text, bg=PANEL_SOFT, fg=MUTED,
+                     font=(FONT_UI, 9, "bold"), anchor="w",
+                     padx=S3, pady=S1).grid(row=0, column=i, sticky="ew")
         self._build_overview_rows()
 
         # 状态栏先占底部，再让主体填满剩余空间，避免内容过高把状态栏挤出窗口
