@@ -1,8 +1,16 @@
 {
-  "version": "1.2.9",
+  "version": "1.3.0",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.3.0",
+      "date": "2026-12-27",
+      "items": [
+        "概览卡「勇士等级 N 级 (成员名)」右侧新增「今日获得 xx」：按游戏日汇总该成员今日对局获得的勇士积分，与每日统计「积分」同口径",
+        "修复有人有「（N 点还没加）」提醒时概览矩阵整体错位：表头与所有成员行改为共用同一个网格，列宽随内容一起变化、始终对齐"
+      ]
+    },
     {
       "version": "1.2.9",
       "date": "2026-12-24",
