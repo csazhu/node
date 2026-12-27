@@ -376,6 +376,8 @@ class UIFetchMixin:
             for person in self.identities:
                 uid = person["uid"]
                 who = person["name"]
+                # 今日获得的勇士积分（按游戏日口径，界面只读库）
+                self.today_points[uid] = storage.today_points(self.db_path, uid)
                 matches = storage.fetch_matches(self.db_path, uid)
                 part_rows, _, avg = self.fetcher.derive_rows_days({"matches": matches})
                 for r in part_rows:
@@ -394,6 +396,7 @@ class UIFetchMixin:
             days.sort(key=lambda d: d["date"], reverse=True)
             months.sort(key=lambda m: m["date"], reverse=True)
             avg = avgs[0] if avgs else 0  # 勇士预测仍按自己场均口径
+            self._render_cards()  # 今日积分变了才更新（签名比对，无变化不重绘）
         except Exception:
             return  # 读库失败保留上一轮内容，下一轮再试
         self._apply_recent_data(rows, days, avg, months)

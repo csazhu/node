@@ -194,6 +194,18 @@ def stats_signature(db_path, user_id):
     return (row[0], row[1])
 
 
+def today_points(db_path, user_id, game_date=None):
+    """某玩家今日（按游戏日口径）获得的勇士积分合计；无对局返回 0。"""
+    date = game_date or game_date_of(datetime.now(timezone.utc).isoformat())
+    with connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT COALESCE(SUM(battle_points), 0) FROM matches "
+            "WHERE user_id=? AND game_date=?",
+            (str(user_id), date),
+        ).fetchone()
+    return int(row[0] or 0)
+
+
 def _range_start(db_path, user_id, days):
     """最近 N 个游戏日的起始日期；days=None 表示全部。"""
     if not days or days <= 0:
