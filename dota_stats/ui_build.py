@@ -646,25 +646,25 @@ class UIBuildMixin:
     def _build_overview_rows(self):
         """按当前身份数重建概览矩阵骨架（导入新成员后调用）。
 
-        每格是「主值 + 副行」：成员格副行显示个人等级（勇士+会员），排名格副行
-        显示周年庆签到积分，并在今日未签到时补一句黄字提醒；勇士等级主行右侧
-        同行显示「今日获得 xx」，会员等级主行右侧显示「有效期至 YYYY-MM-DD」。
+        所有数据行与表头直接挂在 cards_frame 同一个 grid 上，真正共享列宽：
+        某人多出「（N 点还没加）」「今日获得 xx」等同行小字时只会让整列一起
+        变宽，不会像「每人一个独立 Frame」那样把该行列撑宽、与其它行和表头
+        错位（R065）。每格是「主值 + 副行」：成员格副行显示个人等级（勇士+会员），
+        排名格副行显示周年庆签到积分与今日是否签到；勇士等级主行右侧显示
+        「今日获得 xx」，会员等级主行右侧显示「有效期至 YYYY-MM-DD」。
         """
-        for cells in getattr(self, "_card_slots", []):
-            cells[0][0].master.master.destroy()
+        for slave in self.cards_frame.grid_slaves():
+            if int(slave.grid_info().get("row", 0)) >= 1:
+                slave.destroy()
         self._card_slots = []
         ncols = len(self.cards_headers)
         for row, person in enumerate(self.identities, start=1):
-            f = tk.Frame(self.cards_frame, bg=PANEL)
-            f.grid(row=row, column=0, columnspan=ncols, sticky="ew")
-            for i, w in enumerate(self.cards_widths):
-                f.columnconfigure(i, minsize=w, weight=1 if i in (2, 3) else 0)
-            tk.Frame(f, bg=LINE, height=1).grid(
-                row=1, column=0, columnspan=ncols, sticky="ew")
+            data_row, line_row = row * 2 - 1, row * 2
             cells = []
             for i in range(ncols):
-                cell = tk.Frame(f, bg=PANEL)
-                cell.grid(row=0, column=i, sticky="ew", padx=(S3, S2), pady=(S2, S2))
+                cell = tk.Frame(self.cards_frame, bg=PANEL)
+                cell.grid(row=data_row, column=i, sticky="ew",
+                          padx=(S3, S2), pady=(S2, S2))
                 tk.Frame(cell, bg=ACCENT if i == 0 and person["is_self"] else LINE,
                          height=2, width=28).pack(anchor="w", pady=(0, S1))
                 lbl = None
@@ -725,6 +725,8 @@ class UIBuildMixin:
                     sub = ttk.Label(cell, text=" ", style="CardSub.TLabel")
                     sub.pack(anchor="w", pady=(S1, 0))
                     cells.append((lbl, sub, pending) if i == 0 else (lbl, sub))
+            tk.Frame(self.cards_frame, bg=LINE, height=1).grid(
+                row=line_row, column=0, columnspan=ncols, sticky="ew")
             self._card_slots.append(cells)
         self._render_cards(force=True)
 
