@@ -29,7 +29,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -54,6 +54,9 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.3.1", "date": "2026-12-28", "items": [
+        "概览卡「勇士等级 N 级 (成员名)」右侧改为上下两行小字「今日获得 xx / 昨日获得 xx」：按游戏日口径汇总当日与昨日对局勇士积分，与每日统计「积分」同口径",
+    ]},
     {"version": "1.3.0", "date": "2026-12-27", "items": [
         "概览卡「勇士等级 N 级 (成员名)」右侧新增「今日获得 xx」：按游戏日汇总该成员今日对局获得的勇士积分，与每日统计「积分」同口径",
         "修复有人有「（N 点还没加）」提醒时概览矩阵整体错位：表头与所有成员行改为共用同一个网格，列宽随内容一起变化、始终对齐",
