@@ -58,7 +58,11 @@ CREATE TABLE IF NOT EXISTS api_snapshots (
 
 
 def resolve_db_path(cfg, app_dir):
-    """config.json 的 dbPath 可覆盖默认位置；相对路径相对程序目录。"""
+    """config.json 的 dbPath 可覆盖默认位置；相对路径相对程序目录。
+
+    默认库固定落在 app_dir（app_core 传 config.BASE_DIR：exe 模式是 exe 目录，
+    源码模式是仓库根），保证两种启动方式读写同一个 matches.db。
+    """
     p = (cfg or {}).get("dbPath") or os.path.join(app_dir, DB_FILE_NAME)
     if not os.path.isabs(p):
         p = os.path.join(app_dir, p)
@@ -190,7 +194,8 @@ def import_matches_from_db(src_path, dst_path, user_id, tz_offset=8, start_hour=
     错误写到本次 uid 名下，则把这些错行移除，避免重复导入后仍然翻倍。
     返回真正新增的场数（重复导入返回 0）。
     """
-    with connect(src_path) as src:
+    src = connect(src_path)
+    try:
         cols = {r[1] for r in src.execute("PRAGMA table_info(matches)")}
         has_uid = "user_id" in cols
         if has_uid:
@@ -199,6 +204,9 @@ def import_matches_from_db(src_path, dst_path, user_id, tz_offset=8, start_hour=
         else:
             rows = [(None, raw, ended) for raw, ended in
                     src.execute("SELECT raw_json, ended_at FROM matches").fetchall()]
+    finally:
+        # 必须显式关闭：Windows 上不关连接就 rename 源文件会报 WinError 32
+        src.close()
 
     # 先按源库真实归属分组；ended_at -> 源库 uid 用于纠正历史错账
     groups = {}
@@ -236,6 +244,50 @@ def import_matches_from_db(src_path, dst_path, user_id, tz_offset=8, start_hour=
                     (str(user_id), ended_at),
                 )
     return inserted
+
+
+def fork_db_paths(db_path):
+    """可能存在的旧分叉库：早期版本源码运行时把库建在 dota_stats/ 包里。
+
+    exe 模式的库在 exe 目录、包里不会再出现库文件，所以只查「库同级的
+    dota_stats/matches.db」，绝不扫描别处，避免误吃别人的库。
+    """
+    base = os.path.dirname(os.path.abspath(db_path))
+    cand = os.path.join(base, "dota_stats", DB_FILE_NAME)
+    main = os.path.abspath(db_path)
+    if os.path.abspath(cand) == main or not os.path.isfile(cand):
+        return []
+    return [cand]
+
+
+def merge_fork_db(db_path, src_path, user_id="", tz_offset=8, start_hour=8):
+    """把旧分叉库并进主库，成功后把源文件改名留档（不删除）。
+
+    幂等：主库已含的行按 (user_id, ended_at) 被唯一索引忽略，重复调用只加新行。
+    只读源库、合并后改名 <原名>.merged-YYYYmmdd，因此第二次启动不会再找到它。
+    改名失败（源库被别的进程占用）不影响合并结果，返回 renamed=None，
+    下次启动会再合并一次、仍然幂等。返回 (新增场数, 留档路径或 None)。
+    """
+    day = datetime.now().strftime("%Y%m%d")
+    renamed = "%s.merged-%s" % (src_path, day)
+    src = connect(src_path)
+    try:
+        exists = src.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='matches'"
+        ).fetchone()
+    finally:
+        src.close()
+    if not exists:
+        raise ValueError("不是有效的战绩库：%s" % src_path)
+    inserted = import_matches_from_db(src_path, db_path, user_id, tz_offset, start_hour)
+    try:
+        if os.path.exists(renamed):
+            os.remove(renamed)
+        os.replace(src_path, renamed)
+    except OSError as exc:
+        print("旧库已合并但改名失败（下次启动会重试）：%s" % exc)
+        return inserted, None
+    return inserted, renamed
 
 
 def count_matches(db_path, user_id):

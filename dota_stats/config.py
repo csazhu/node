@@ -6,6 +6,10 @@ import sys
 
 
 APP_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+# 用户数据目录（config.json / matches.db / identities.json 所在处）。exe 模式下 APP_DIR
+# 就是 exe 目录；源码模式下 APP_DIR 是 dota_stats/ 包目录，数据必须在仓库根，否则
+# run_py.bat 与双击 exe 会各写一个库、场次对不上（R075）。
+BASE_DIR = APP_DIR if getattr(sys, "frozen", False) else os.path.dirname(APP_DIR)
 
 FIREBASE_API_KEY = "AIzaSyCKOLF7HtJf-JLF4rU7i8gxk-dZvWgPEfw"
 API_BASE = "https://windy10v10ai.com"
@@ -29,7 +33,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.3.3"
+APP_VERSION = "1.3.4"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -54,6 +58,11 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.3.4", "date": "2026-12-29", "items": [
+        "修正源码运行（run_py.bat）与双击 exe 各写一个战绩库的问题：现在两种启动方式都用程序目录下的同一个 matches.db，场次与统计不再对不上",
+        "启动时自动把早期源码运行留下的 dota_stats/matches.db 并入主库（按身份与结束时间排重、别人的对局仍归别人），合并后原文件改名留档不删除",
+        "修正组队反推的取整顺序：难度与胜负在同一次取整里，败局不再整体偏 1 分而误判为无法还原",
+    ]},
     {"version": "1.3.3", "date": "2026-12-29", "items": [
         "修正「组队 / 单人」判定：不再只看助攻（塔杀等队友收益也会计入助攻，assists=0 也可能是组队）",
         "改为用勇士积分反推：源码里只有组队局才乘行为分倍率（1.1 / 0.8 / 0.5），单排恒 1.0，因此「单排倍率套不出本场积分」即可确定为组队",

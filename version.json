@@ -1,8 +1,17 @@
 {
-  "version": "1.3.3",
+  "version": "1.3.4",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.3.4",
+      "date": "2026-12-29",
+      "items": [
+        "修正源码运行（run_py.bat）与双击 exe 各写一个战绩库的问题：现在两种启动方式都用程序目录下的同一个 matches.db，场次与统计不再对不上",
+        "启动时自动把早期源码运行留下的 dota_stats/matches.db 并入主库（按身份与结束时间排重、别人的对局仍归别人），合并后原文件改名留档不删除",
+        "修正组队反推的取整顺序：难度与胜负在同一次取整里，败局不再整体偏 1 分而误判为无法还原"
+      ]
+    },
     {
       "version": "1.3.3",
       "date": "2026-12-29",

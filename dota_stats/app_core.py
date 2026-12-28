@@ -8,7 +8,7 @@ import time
 import storage
 from . import identity
 import tkinter as tk
-from .config import APP_DIR, APP_VERSION, AUTO_REFRESH_INTERVAL_MS, load_json
+from .config import APP_DIR, APP_VERSION, AUTO_REFRESH_INTERVAL_MS, BASE_DIR, load_json
 from .network import DataFetcher, RefreshController, configure_proxy
 from .theme import BG
 from .updater import is_newer
@@ -114,8 +114,11 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
         self.uid = str(self.cfg["userId"])
         self.tz_offset = int(self.cfg.get("tzOffset", 8))
         self.day_start_hour = int(self.cfg.get("gameDayStartHour", 8))
-        self.db_path = storage.resolve_db_path(self.cfg, APP_DIR)
+        self.db_path = storage.resolve_db_path(self.cfg, BASE_DIR)
         storage.init_db(self.db_path)
+        # 早期版本源码运行会把库建在 dota_stats/ 包里，与 exe 的库分叉。
+        # 启动先把这个旧库并进主库并改名留档，保证两种启动方式永远同一个库（R075）。
+        self._merge_fork_db()
         # 启动即按最新公式把库内全部对局重推一遍组队判定并回填（幂等、毫秒级）。
         # 放在 init_db 之后、读库之前，界面读到的永远是本次公式的结果。
         storage.backfill_party(self.db_path)
@@ -227,6 +230,22 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
             except Exception:
                 pass
         self.root.destroy()
+
+    # ================= 旧分叉库迁移 =================
+    def _merge_fork_db(self):
+        """把早期源码运行留下的 dota_stats/matches.db 并进主库。
+
+        合并失败不阻断启动：主库照常用，旧库原样留在原地等下次再试。
+        """
+        self._fork_merged = []
+        for src in storage.fork_db_paths(self.db_path):
+            try:
+                added, renamed = storage.merge_fork_db(
+                    self.db_path, src, self.uid, self.tz_offset, self.day_start_hour)
+            except Exception as exc:  # 只读/占用/不是库：静默降级
+                print("旧库合并失败（已跳过）：%s %s" % (src, exc))
+                continue
+            self._fork_merged.append((added, os.path.basename(renamed)))
 
     # ================= 启动从库回填（SQLite 单一数据源） =================
     def _load_from_db(self):

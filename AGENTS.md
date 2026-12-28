@@ -20,8 +20,7 @@
 1. 实现功能。
 2. **自测**：跑 §2 的自测命令；未通过 → 修复 → 重跑，直到全部通过。不允许跳过或带着失败继续。
 3. 测试通过后 `git add` + **本地 git commit**（中文描述）。
-4. commit 之后才**打包 exe**，并确认产物生成。
-> 禁止：测试未过就提交/打包、先打包再提交、把 exe 或 config.json 的密钥改动提交进仓库。
+4. commit 之后才**打包 exe**，并确认产物生成。禁止：测试未过就提交/打包、先打包再提交、把 exe 或 config.json 的密钥改动提交进仓库。
 ## 4. 取数重试 / 自动刷新与超时口径
 - 启动即取一轮（延迟到事件循环）：每位身份的 3 个业务接口各起独立 daemon 线程并行（当前已导入几人就是几组，见 R062），**取到成功数据即止**；失败最多尝试 **5 次**、每次失败间隔 **0.5 秒**；5 次仍失败的接口本轮静默跳过并保留旧内容。
 - 自动刷新**默认不开启**：顶栏「刷新」按钮左下方小字「自动刷新」小勾默认不勾，默认取完启动那一轮就停；勾上才由 `RefreshController` 在**一轮完成后等 5 秒**发起下一轮（不是发起后计时），不并发、关窗即停。开关状态即时持久化到本地库 `sync_meta.pref_auto_refresh`，**重新打开 exe 沿用上次的开/关**；库无记录时才用 `config.json` 的 `autoRefresh` 作默认（R005）。
@@ -112,6 +111,7 @@
 - R071 [2026-12-23] `界面` 未加点提示：概览卡成员格主行成员名右侧同行显示黄色小字「（N 点还没加）」（CardWarn 样式，数据取 info.useableLevel，domain.pending_point_text 仅在 ≥1 时生成文案，0/缺失显示占位空格），随 info 快照只读库渲染且 pendingPoint 纳入 _render_cards 签名；cells[0] 为三元组 (成员名, 个人等级, 未加点提示)
 - R072 [2026-12-24] `界面` 战绩效率列：近期战绩与最佳战绩表格最后新增「效率」列（eff），口径 = 扣掉每日任务奖励后的勇士积分 ÷ 小时，显示取整、表头可三态排序（SORT_KEYS['eff'] 用原始数值）；任务奖励识别由 domain.task_bonus 按游戏源码公式反推——单排行为分恒 1.0、组队（assists>0）试 1.1/1.0/0.8/0.5，难度倍率 1.2~2.4、胜负倍率 1/0.5、掉线时间分 0，battlePoints - matchPoints ∈ {0,60,80,100} 即任务奖励；仅获胜且未掉线才结算任务，无法还原的早期对局按 0 处理；每日/每月统计效率同步改为逐场扣实际任务奖励（原「有对局天数×taskPoints」300 分固定口径作废，taskPoints 仅剩勇士预测使用）
 - R073 [2026-12-29] `组队列` 近期/最佳战绩在难度列后加「组队」列（单人/组队，可三态排序，SORT_KEYS['party'] 布尔转 0/1），筛选条最右加组队下拉（组队/单人/全部场次，默认全部，重置查询一并复位）。**判定不得用助攻**（塔杀等队友收益也计入 assists，assists=0 也可能组队）：源码 isTeamGame=房间真人≥2，只有组队局乘行为分倍率 1.1/0.8/0.5、单排恒 1.0，故「1.0 还原不出本场积分」即组队的排除性证明。`domain.party_solutions` 穷举 (timeMult, conductMult, taskBonus)，全程只有**两次**取整：base=round((score+时间分)×难度×胜负)（难度与胜负在**同一次** round 里，拆两次会让败局整体偏 1 分、变成无解），再 round(base×行为分倍率)；`tools/audit_party.py` 逐场回测整库（--db 指定库、--csv 导出），无解或库值不一致返回退出码 1；`domain.party_of` 返回 (是否组队, 依据, 倍率)，依据分 bp/bp_multi/assists/unknown，仅当组队与单人候选同时成立才退化为助攻兜底（本机 74 场仅 1 场）。结果落库 matches.party(1/0/-1)/conduct_mult/party_src；`storage.fetch_matches` 把已落库判定注入 raw dict，`domain.is_party` 优先采信；`App` 启动时 `storage.backfill_party` 全量重算回填（幂等，公式一改即刷新）
+- R074 [2026-12-29] `架构` 库路径统一：config.json / matches.db / identities.json 一律落在「用户数据目录」，exe 模式 = exe 所在目录（APP_DIR），源码模式 = 仓库根，由 config.BASE_DIR 统一给出，app_core 传 BASE_DIR 给 storage.resolve_db_path；否则 run_py.bat 会把库建在 dota_stats/ 里、与双击 exe 的库分裂成两个（场次对不上）。启动时 storage.fork_db_paths 只查「库同级 dota_stats/matches.db」这一处旧分叉库，存在则 storage.merge_fork_db 按 (user_id, ended_at) 并入主库（INSERT OR IGNORE 幂等、别人的行仍归别人），成功后把源文件改名 <原名>.merged-YYYYmmdd 留档不删；改名失败（被占用）不影响已合并的数据，下次启动重试；合并异常只打印不阻断启动
 <!-- RULES:END -->
 ## 7. 代码索引（按需定位，别通读）
 - 入口 `app.py`（约 174 行门面）：re-export 全部旧名称、`_FacadeModule` patch 广播（R052）、`main()`（启动后调 `App.start_version_check`）；PyInstaller 仍以它为入口（R053）。
