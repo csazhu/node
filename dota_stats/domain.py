@@ -106,14 +106,16 @@ def battle_score(match):
 def party_solutions(match, battle_points=None, duration_sec=None):
     """穷举能精确还原本场勇士积分的 (timeMult, conductMult, taskBonus) 组合。
 
-    严格照 game-end-point.ts / game-end.ts 的运算顺序，**两次取整都要做**：
-        score    = Math.round(数据分)                    // CalculatePlayerScore
-        time     = Math.round(sqrt(分钟)*3) * timeMult    // GetGameTimePoints
-        base     = Math.max(0, Math.round((score+time) * 难度倍率 * 胜负倍率))
-                                                          // CalculatePlayerBattlePoints
+    严格照 game-end-point.ts / game-end.ts，全程只有**两次**取整：
+        score    = Math.round(数据分)                          // CalculatePlayerScore
+        time     = Math.round(sqrt(分钟)*3) * timeMult          // GetGameTimePoints
+        base     = Math.max(0, Math.round((score+time) * 难度 × 胜负))
+                                                        // CalculatePlayerBattlePoints
         matchPt  = Math.max(0, Math.round(base * 行为分倍率))
         bp       = matchPt + 任务奖励
-    少了中间那次 base 取整就会把大量正常对局算成「对不上」，别省。
+    注意「难度 × 胜负」在**同一次** round 里（源码先 points=basePoints*diff，
+    再 Math.round(points*winMultiplier)），拆成两次 round 会让败局整体偏 1 分，
+    表现为本来能还原的败局变成无解——回测 409 场里有 4 场就是这么丢的。
     timeMult 由参战率决定（1 / 0.5 / 0 三档），掉线恒为 0；
     行为分倍率：单排恒 1.0，组队按行为分取 1.1 / 1.0 / 0.8 / 0.5。
     battle_points / duration_sec 用于覆盖 dict 里的同名字段（库列优先）。
@@ -137,8 +139,8 @@ def party_solutions(match, battle_points=None, duration_sec=None):
     bonus_ok = bool(match.get("win")) and not match.get("isDisconnected")
     out = set()
     for time_mult in time_mults:
-        raw = max(0, _js_round((score + time_points * time_mult) * DIFFICULTY_MULT[diff]))
-        base = max(0, _js_round(raw * win_mult))
+        base = max(0, _js_round((score + time_points * time_mult)
+                                * DIFFICULTY_MULT[diff] * win_mult))
         for cm in CONDUCT_MULTS:
             rest = bp - max(0, _js_round(base * cm))
             if rest in TASK_BONUS_CHOICES and (rest == 0 or bonus_ok):
@@ -213,8 +215,8 @@ def task_bonus(match, duration_sec, battle_points):
     score = battle_score(match)
     time_points = _js_round(math.sqrt(sec / 60) * 3) if sec > 0 else 0
     for time_mult in (1.0, 0.5, 0.0):
-        raw = max(0, _js_round((score + time_points * time_mult) * DIFFICULTY_MULT[diff]))
-        base = max(0, _js_round(raw * (1.0 if match.get("win") else 0.5)))
+        base = max(0, _js_round((score + time_points * time_mult) * DIFFICULTY_MULT[diff]
+                                * (1.0 if match.get("win") else 0.5)))
         for cm in CONDUCT_MULTS:
             rest = bp - max(0, _js_round(base * cm))
             if rest in TASK_BONUS_CHOICES:

@@ -30,12 +30,13 @@ def base_match(**kw):
 
 
 def points_for(m, cm=1.0, time_mult=1.0, bonus=0):
-    """按源码顺序算出 battlePoints：先 base 取整，再乘行为分倍率取整。"""
+    """按源码顺序算 battlePoints：「难度 × 胜负」在同一次 round 里，别拆两次。"""
     score = domain.battle_score(m)
     tp = domain._js_round((m["durationSec"] / 60) ** 0.5 * 3)
-    base = domain._js_round((score + tp * time_mult) * domain.DIFFICULTY_MULT[m["difficulty"]])
-    base = domain._js_round(base * (1.0 if m["win"] else 0.5))
-    return max(0, domain._js_round(base * cm)) + bonus
+    win_mult = 1.0 if m["win"] else 0.5
+    base = domain._js_round((score + tp * time_mult)
+                            * domain.DIFFICULTY_MULT[m["difficulty"]] * win_mult)
+    return max(0, domain._js_round(max(0, base) * cm)) + bonus
 
 
 class TestPartyOf(unittest.TestCase):
@@ -93,6 +94,21 @@ class TestPartyOf(unittest.TestCase):
     def test_unknown_difficulty_marks_unknown(self):
         m = base_match(difficulty=None, assists=2)
         self.assertEqual(domain.party_of(m), (True, "unknown", None))
+
+    def test_loss_rounding_still_solvable(self):
+        """败局回归：难度×胜负必须落在同一次 round 里。
+
+        源码是 points = basePoints * 难度; Math.round(points * 胜负)。
+        若拆成两次 round（先 round 难度、再 round 胜负），败局会整体偏 1 分，
+        表现为「本来能还原的败局变成无解」——旧库 409 场里丢了 4 场。
+        """
+        m = base_match(battlePoints=0, win=False, kills=11, deaths=10,
+                       durationSec=1271, assists=0)
+        m["battlePoints"] = points_for(m, 1.0)
+        self.assertTrue(domain.party_solutions(m), "败局必须能还原出解")
+        is_party, src, cm = domain.party_of(m)
+        self.assertFalse(is_party)
+        self.assertEqual((src, cm), ("bp", 1.0))
 
     def test_library_party_value_wins(self):
         """库内已落库的 party 优先，保证界面与库口径一致。"""
