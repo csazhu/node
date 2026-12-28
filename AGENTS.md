@@ -1,6 +1,5 @@
 # AGENTS.md — 10v10AI 数据面板 / AI 协作约定
-> **唯一规则源**。每轮会话开始先读本文件；按 §7 索引按需定位代码，不要重复通读 app.py 等大文件。
-> 目标：节省 token，把上下文留给本次改动。规则以本文件为准，`.workbuddy/memory/MEMORY.md` 只保留指针。
+> **唯一规则源**。每轮会话开始先读本文件；按 §7 索引按需定位代码，不要重复通读 app.py 等大文件。目标：节省 token，把上下文留给本次改动；`.workbuddy/memory/MEMORY.md` 只保留指针。
 ## 0. 维护协议（最高优先级）
 - 出现**新规则 / 业务口径 / 接口约定 / 命令变更 / 用户偏好**时，必须在**同一轮**写入 §6 规则清单并随本次改动一起提交 git，不允许只留在对话里。
 - 写入命令：`D:\Python\Python310\python.exe tools/rule.py add "规则正文" [--tag 分类]`（自动编号、去重、带日期）；也可直接编辑 §6，保持 `- Rnnn [日期] 正文` 格式。
@@ -112,6 +111,7 @@
 - R070 [2026-12-23] `界面` 会员到期日：概览卡「会员等级」格主行「N 级」右侧同行显示「会员到期 YYYY-MM-DD」（domain.member_expire_text 取 info.member.expireDateString 前 10 位；enable=false 显示「会员未开通」、缺失用占位空格保行高），随 info 快照落库 api_snapshots，界面只读库且内容未变不重绘（R060/R010），memberExpire 纳入 _render_cards 签名
 - R071 [2026-12-23] `界面` 未加点提示：概览卡成员格主行成员名右侧同行显示黄色小字「（N 点还没加）」（CardWarn 样式，数据取 info.useableLevel，domain.pending_point_text 仅在 ≥1 时生成文案，0/缺失显示占位空格），随 info 快照只读库渲染且 pendingPoint 纳入 _render_cards 签名；cells[0] 为三元组 (成员名, 个人等级, 未加点提示)
 - R072 [2026-12-24] `界面` 战绩效率列：近期战绩与最佳战绩表格最后新增「效率」列（eff），口径 = 扣掉每日任务奖励后的勇士积分 ÷ 小时，显示取整、表头可三态排序（SORT_KEYS['eff'] 用原始数值）；任务奖励识别由 domain.task_bonus 按游戏源码公式反推——单排行为分恒 1.0、组队（assists>0）试 1.1/1.0/0.8/0.5，难度倍率 1.2~2.4、胜负倍率 1/0.5、掉线时间分 0，battlePoints - matchPoints ∈ {0,60,80,100} 即任务奖励；仅获胜且未掉线才结算任务，无法还原的早期对局按 0 处理；每日/每月统计效率同步改为逐场扣实际任务奖励（原「有对局天数×taskPoints」300 分固定口径作废，taskPoints 仅剩勇士预测使用）
+- R073 [2026-12-28] `界面` 组队列：近期/最佳战绩在难度列后加「组队」列（单人/组队，可三态排序，SORT_KEYS['party'] 布尔转 0/1），筛选条最右加组队下拉（组队/单人/全部场次，默认全部，重置查询一并复位）；接口无房间人数，判定用 domain.is_party：assists>0 即组队（源码只有组队局乘行为分倍率），本机 50 场实测吻合
 <!-- RULES:END -->
 ## 7. 代码索引（按需定位，别通读）
 - 入口 `app.py`（约 174 行门面）：re-export 全部旧名称、`_FacadeModule` patch 广播（R052）、`main()`（启动后调 `App.start_version_check`）；PyInstaller 仍以它为入口（R053）。

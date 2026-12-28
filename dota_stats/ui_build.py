@@ -6,13 +6,13 @@ from .identity import ALL_DATES, ALL_PEOPLE
 from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, FULL, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _divider
 
 
-# 战绩表里「排名 / 玩家 / 难度」三列统一宽度：内容都短（1~2 位数字、2~4 字
-# 名字、N6~N8）。64px 的算法：表头 9 号 bold「排名」24px + 表头 padding 8px +
-# 排序箭头 ▲ 约 10px ≈ 42px；数据 10 号 4 字名「归海碧空」52px + 内边距 8px = 60px。
+# 战绩表里「排名 / 玩家 / 难度 / 组队」四列统一宽度：内容都短（1~2 位数字、2~4 字
+# 名字、N6~N8、单人/组队）。64px 的算法：表头 9 号 bold「排名」24px + 表头 padding
+# 8px + 排序箭头 ▲ 约 10px ≈ 42px；数据 10 号 4 字名「归海碧空」52px + 内边距 8px = 60px。
 SHORT_COL_WIDTH = 64
-# 这三列关掉 stretch：Treeview 默认把多余宽度按比例摊给所有列，不关的话
+# 这几列关掉 stretch：Treeview 默认把多余宽度按比例摊给所有列，不关的话
 # 上面设的 64px 会被撑到 80+，「窄一些」就落不了地；其余长内容列照常拉伸。
-SHORT_COLS = ("rank", "who", "difficulty")
+SHORT_COLS = ("rank", "who", "difficulty", "party")
 
 # 战绩表筛选口径：近期与最佳共用同一套选项与文案，只是默认值不同。
 # 「全部难度」放最后一项：前三个是具体难度，选完再回到全部更顺手。
@@ -21,6 +21,10 @@ DIFF_CHOICES = ("N8", "N7", "N6", ALL_DIFF)
 DIFF_LEVELS = ("N6", "N7", "N8")
 # 近期战绩是流水明细：默认看全部难度，否则容易误以为少了战绩
 RECENT_ALL_DIFF = ALL_DIFF
+
+# 组队筛选：接口不返回房间人数，用助攻反推（domain.is_party，口径见 R073）
+PARTY_ALL = "全部场次"
+PARTY_CHOICES = ("组队", "单人", PARTY_ALL)
 
 
 class UIBuildMixin:
@@ -488,12 +492,13 @@ class UIBuildMixin:
         # 玩家列紧跟时间列；排名列紧跟在时间之后，按当前排序从 1 重新编号
         # 排名 / 难度 / 玩家 三列内容都短（1~2 位数字、N6~N8、2~4 字名字），
         # 统一收窄成同一宽度，把空间让给时间、英雄、积分等长内容列。
-        cols = ("time", "rank", "who", "difficulty", "hero", "duration", "bp", "kda", "eff")
+        cols = ("time", "rank", "who", "difficulty", "party", "hero", "duration", "bp", "kda", "eff")
         headers = (
             ("time", "时间", 136),
             ("rank", "排名", SHORT_COL_WIDTH),
             ("who", "玩家", SHORT_COL_WIDTH),
             ("difficulty", "难度", SHORT_COL_WIDTH),
+            ("party", "组队", SHORT_COL_WIDTH),
             ("hero", "英雄", 96),
             ("duration", "时长", 52),
             ("bp", "勇士积分", 68),
@@ -518,8 +523,16 @@ class UIBuildMixin:
         # 当前「已选中并生效」的英雄：仅打字时它不变，选中后才高亮
         self.lbl_hero_hint = ttk.Label(rec_bar, text="全部英雄", style="Chip.TLabel")
         # 筛选控件都用 side="right" 从右往左排，pack 顺序与视觉顺序相反。
-        # 目标视觉顺序（与最佳战绩同一套）：重置查询 | 全部英雄 | 全部玩家 | 难度，
-        # 即难度在下拉里排第三个、重置查询站在所有下拉框左侧。
+        # 目标视觉顺序（与最佳战绩同一套）：重置查询 | 全部英雄 | 全部玩家 | 难度 | 组队场次，
+        # 即组队在最右、难度第三个、重置查询站在所有下拉框左侧。
+        # 组队筛选：默认「全部场次」，其余选项按助攻反推（domain.is_party）
+        self.rec_party_var = tk.StringVar(value=PARTY_ALL)
+        self.rec_party = ttk.Combobox(
+            rec_bar, textvariable=self.rec_party_var, state="readonly", width=10,
+            values=PARTY_CHOICES,
+        )
+        self.rec_party.pack(side="right", padx=(0, S2))
+        self.rec_party.bind("<<ComboboxSelected>>", lambda e: self.apply_filter())
         # 难度筛选：不加「难度」文字标签，选项本身已自解释
         self.rec_diff_var = tk.StringVar(value=RECENT_ALL_DIFF)
         self.rec_diff = ttk.Combobox(
@@ -588,8 +601,16 @@ class UIBuildMixin:
         # 提示条保留对象但不显示（同近期战绩）
         self.lbl_best_sort_hint = ttk.Label(best_bar, text="点击可排序", style="Chip.TLabel")
         self.lbl_best_hero_hint = ttk.Label(best_bar, text="全部英雄", style="Chip.TLabel")
-        # 与近期战绩同一套顺序与宽度，视觉：重置查询 | 全部英雄 | 全部玩家 | 难度。
-        # side="right" 下 pack 顺序与视觉顺序相反，故难度先 pack、重置按钮最后 pack。
+        # 与近期战绩同一套顺序与宽度，视觉：重置查询 | 全部英雄 | 全部玩家 | 难度 | 组队场次。
+        # side="right" 下 pack 顺序与视觉顺序相反，故组队先 pack、重置按钮最后 pack。
+        # 组队筛选：同样默认「全部场次」
+        self.best_party_var = tk.StringVar(value=PARTY_ALL)
+        self.best_party = ttk.Combobox(
+            best_bar, textvariable=self.best_party_var, state="readonly", width=10,
+            values=PARTY_CHOICES,
+        )
+        self.best_party.pack(side="right", padx=(0, S2))
+        self.best_party.bind("<<ComboboxSelected>>", lambda e: self._render_best())
         # 难度筛选：默认 N8（n6/n7/n8 每个难度各取该英雄用时最短一条）；不加文字标签
         self.best_diff_var = tk.StringVar(value="N8")
         self.best_diff = ttk.Combobox(

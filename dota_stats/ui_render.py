@@ -6,7 +6,7 @@ from tkinter import ttk
 from datetime import datetime, timedelta
 from .domain import MEMBER_BASE, MEMBER_STEP, SORT_KEYS, WARRIOR_BASE, WARRIOR_STEP, fmt_duration, fmt_gap, level_cum, level_from_exp
 from .identity import ALL_DATES, ALL_PEOPLE
-from .ui_build import ALL_DIFF, DIFF_LEVELS, RECENT_ALL_DIFF
+from .ui_build import ALL_DIFF, DIFF_LEVELS, PARTY_ALL, RECENT_ALL_DIFF
 from .theme import ACCENT, ACCENT_SOFT, BG, BTN_HOVER, DANGER, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S2, TEXT
 
 
@@ -617,11 +617,12 @@ class UIRenderMixin:
     # ================= 通用表格填充（近期 / 最佳 共用） =================
     @staticmethod
     def _row_display_values(r, rank=0):
-        """展示 9 列：时间 / 排名 / 玩家 / 难度 / 英雄 / 时长 / 勇士积分 / 杀/死/助 / 效率。
+        """展示 10 列：时间 / 排名 / 玩家 / 难度 / 组队 / 英雄 / 时长 / 勇士积分 / 杀/死/助 / 效率。
 
         rank 是「当前排序下」的行号（1 起）：排序一变就重新编号，所以编号在
         填充时算，不能存进行数据里（存了就跟着行跑、排序后不会重排）。
         效率 = 扣掉每日任务奖励后的勇士积分 / 小时（无则显示 '-'）。
+        组队列按助攻反推（域层 is_party，口径见 R073）。
         """
         hero = r["hero"] + ("  [觉醒]" if r["awaken"] else "") + ("  [掉线]" if r["disconnected"] else "")
         eff = r.get("eff")
@@ -630,7 +631,8 @@ class UIRenderMixin:
             eff = (r.get("battlePoints", 0) - r.get("taskBonus", 0)) / (sec / 3600) if sec else None
         eff_text = f"{round(eff)}" if eff is not None else "-"
         return (
-            r["time"], str(rank), r.get("who", ""), r["difficulty"], hero,
+            r["time"], str(rank), r.get("who", ""), r["difficulty"],
+            "组队" if r.get("party") else "单人", hero,
             r["durationText"],
             f"+{r['battlePoints']}",
             f"{r['kills']}/{r['deaths']}/{r['assists']}",
@@ -705,7 +707,8 @@ class UIRenderMixin:
         时哪怕筛选值本来就是默认值，每日统计的整表也会被 destroy 再重建，
         视觉上就是前几行「闪一下」。
         """
-        changed = {"hero": False, "who": False, "date": False, "best_diff": False}
+        changed = {"hero": False, "who": False, "date": False, "best_diff": False,
+                   "rec_party": False, "party": False}
         for key, var, combo, hint, _ in self._hero_pairs():
             if self.hero_selected.get(key) != self.ALL_HEROES:
                 changed["hero"] = True
@@ -732,12 +735,20 @@ class UIRenderMixin:
             if rec_diff.get() != RECENT_ALL_DIFF:
                 changed["best_diff"] = True
             rec_diff.set(RECENT_ALL_DIFF)
+        # 组队筛选两个 tab 都复位到「全部场次」（默认值，不影响最佳战绩的 N8 口径）
+        for attr, chg in (("rec_party_var", "rec_party"), ("best_party_var", "party")):
+            var = getattr(self, attr, None)
+            if var is None:
+                continue
+            if var.get() != PARTY_ALL:
+                changed[chg] = True
+            var.set(PARTY_ALL)
         if changed["date"] or changed["who"]:
             self._render_days()
             self._render_months()
-        if changed["who"] or changed["hero"] or changed["best_diff"]:
+        if changed["who"] or changed["hero"] or changed["best_diff"] or changed["rec_party"]:
             self.apply_filter()
-        if changed["who"] or changed["hero"]:
+        if changed["who"] or changed["hero"] or changed["party"]:
             self._render_best()
 
     # ================= 英雄两阶段筛选（近期 / 最佳 共用） =================
@@ -1017,8 +1028,21 @@ class UIRenderMixin:
             return set(DIFF_LEVELS) if strict_all else None
         return {value}
 
+    def _allowed_party(self, var):
+        """组队下拉的值 → True/False 过滤条件；「全部场次」返回 None 表示不过滤。
+
+        口径来自 domain.is_party（助攻 > 0 即组队），接口不返回房间人数，
+        只能用行为分倍率的判定反推，详见 R073。
+        """
+        value = var.get() if var is not None else PARTY_ALL
+        if value == "组队":
+            return True
+        if value == "单人":
+            return False
+        return None
+
     def apply_filter(self):
-        """近期战绩：按「已选中」的英雄、成员与难度筛选 + 三态排序。"""
+        """近期战绩：按「已选中」的英雄、成员、难度与组队筛选 + 三态排序。"""
         q = self.hero_selected.get("recent", self.ALL_HEROES)
         rows = self._who_filtered(self.rows, "recent")
         if q and q != self.ALL_HEROES:
@@ -1027,6 +1051,9 @@ class UIRenderMixin:
         allowed = self._allowed_difficulties(getattr(self, "rec_diff_var", None))
         if allowed is not None:
             rows = [r for r in rows if r.get("difficulty") in allowed]
+        party = self._allowed_party(getattr(self, "rec_party_var", None))
+        if party is not None:
+            rows = [r for r in rows if bool(r.get("party")) is party]
         self._fill_tree(self.tree, rows, self.sort_col, self.sort_state)
         self._update_headings()
 
@@ -1041,12 +1068,15 @@ class UIRenderMixin:
         # 与近期战绩同款两阶段筛选：只认「已选中」的英雄，忽略正在输入的搜索词
         hero = self.hero_selected.get("best", self.ALL_HEROES)
         hero_q = hero.lower() if hero != self.ALL_HEROES else ""
+        party = self._allowed_party(getattr(self, "best_party_var", None))
         best = {}
         for r in self._who_filtered(self.rows, "best"):
             d = r["difficulty"]
             if d not in allowed:
                 continue
             if hero_q and hero_q not in r["hero"].lower():
+                continue
+            if party is not None and bool(r.get("party")) is not party:
                 continue
             # 不同成员各自的「最佳」互不覆盖
             key = (r.get("uid", self.uid), r["hero"], d)

@@ -583,24 +583,24 @@ class TestGuiBehaviour(unittest.TestCase):
             self.assertEqual(values[0], identity.ALL_PEOPLE)
 
     def test_filter_bar_has_exactly_one_of_each_control(self):
-        """每个筛选条只有一套控件：两个页签各 1 个重置按钮 + 3 个下拉，不能重复。"""
+        """每个筛选条只有一套控件：两个页签各 1 个重置按钮 + 4 个下拉，不能重复。"""
         for bar, diff in ((self.app.hero_filter.master, self.app.rec_diff),
                           (self.app.best_hero_filter.master, self.app.best_diff)):
             children = bar.winfo_children()
             buttons = [w for w in children if isinstance(w, A.ttk.Button)]
             combos = [w for w in children if isinstance(w, A.ttk.Combobox)]
             self.assertEqual(len(buttons), 1, "只能有一个「重置查询」按钮")
-            self.assertEqual(len(combos), 3, "应为玩家 / 难度 / 英雄三个下拉，不能多也不能少")
+            self.assertEqual(len(combos), 4, "应为玩家 / 难度 / 英雄 / 组队四个下拉，不能多也不能少")
             self.assertIn(diff, combos)
 
     def test_filter_bar_visual_order(self):
-        """筛选条视觉顺序：重置查询在最左，难度是第三个下拉（最右）。
+        """筛选条视觉顺序：重置查询在最左，组队场次是最右的下拉。
 
         用控件实际 x 坐标判定，不靠 pack 调用顺序猜——side="right" 下 pack 顺序
         与视觉顺序相反，写错了看不出来。未选中的 Notebook 页签子控件不会映射、
         winfo_x 恒为 0，所以每测一页都要先切过去。
         """
-        def ordered(bar, diff):
+        def ordered(bar, diff, party):
             bar.update_idletasks()
             self.root.update()
             items = []
@@ -610,6 +610,8 @@ class TestGuiBehaviour(unittest.TestCase):
                 elif isinstance(w, A.ttk.Combobox):
                     if w is diff:
                         items.append((w.winfo_x(), "diff"))
+                    elif w is party:
+                        items.append((w.winfo_x(), "party"))
                     elif w in (self.app.hero_filter, self.app.best_hero_filter):
                         items.append((w.winfo_x(), "hero"))
                     else:
@@ -617,12 +619,81 @@ class TestGuiBehaviour(unittest.TestCase):
             items.sort()
             return [name for _x, name in items]
 
-        for index, diff in ((0, self.app.rec_diff), (1, self.app.best_diff)):
+        for index, diff, party in ((0, self.app.rec_diff, self.app.rec_party),
+                                   (1, self.app.best_diff, self.app.best_party)):
             self.app.rec_nb.select(index)
             self.root.update()
-            self.assertEqual(ordered(diff.master, diff),
-                             ["reset", "hero", "who", "diff"],
-                             f"第 {index} 页顺序应为 重置查询|英雄|玩家|难度")
+            self.assertEqual(ordered(diff.master, diff, party),
+                             ["reset", "hero", "who", "diff", "party"],
+                             f"第 {index} 页顺序应为 重置查询|英雄|玩家|难度|组队")
+
+    def test_party_filter_defaults_to_all(self):
+        """组队筛选默认「全部场次」，两个 tab 一致，且选项含组队 / 单人。"""
+        from dota_stats.ui_build import PARTY_ALL, PARTY_CHOICES
+        for var, combo in ((self.app.rec_party_var, self.app.rec_party),
+                           (self.app.best_party_var, self.app.best_party)):
+            self.assertEqual(var.get(), PARTY_ALL)
+            self.assertEqual(tuple(combo["values"]), PARTY_CHOICES)
+            self.assertIn("组队", PARTY_CHOICES)
+            self.assertIn("单人", PARTY_CHOICES)
+
+    def test_party_column_and_filter_on_recent(self):
+        """近期战绩：组队列在难度之后，选「组队 / 单人」只留对应场次。"""
+        rows = [make_row("甲"), make_row("乙"), make_row("丙")]
+        for r, party in zip(rows, (True, False, True)):
+            r["party"] = party
+        self.app.rows = rows
+        self.app.rec_party_var.set("全部场次")
+        self.app.apply_filter()
+        self.assertEqual(len(self.app.tree.get_children()), 3, "默认全部场次不过滤")
+
+        cols = list(self.app.tree["columns"])
+        self.assertEqual(cols[cols.index("difficulty") + 1], "party", "组队列紧跟难度列")
+        self.assertEqual(self.app.tree.heading("party", "text"), "组队")
+        idx = cols.index("party")
+        vals = [self.app.tree.item(i, "values")[idx] for i in self.app.tree.get_children()]
+        self.assertEqual(vals, ["组队", "单人", "组队"])
+
+        self.app.rec_party_var.set("组队")
+        self.app.apply_filter()
+        self.assertEqual(len(self.app.tree.get_children()), 2, "只留组队场次")
+        self.app.rec_party_var.set("单人")
+        self.app.apply_filter()
+        self.assertEqual(len(self.app.tree.get_children()), 1, "只留单人对局")
+
+    def test_party_filter_on_best_and_reset_query(self):
+        """最佳战绩同样按组队筛选；重置查询把两个 tab 都复位到全部场次。"""
+        crew = make_row("甲", sec=900, difficulty="N8")
+        crew["party"] = True
+        solo = make_row("甲", sec=600, difficulty="N8")
+        solo["party"] = False
+        self.app.rows = [crew, solo]
+        self.app.best_party_var.set("组队")
+        self.app._render_best()
+        self.assertEqual(len(self.app.best_tree.get_children()), 1, "组队只留组队那条")
+
+        self.app.rec_party_var.set("单人")
+        self.app._reset_query()
+        self.assertEqual(self.app.rec_party_var.get(), "全部场次")
+        self.assertEqual(self.app.best_party_var.get(), "全部场次")
+        self.assertEqual(len(self.app.best_tree.get_children()), 1,
+                         "复位后该英雄仍只取用时最短的一条（单人 600s）")
+        bidx = list(self.app.best_tree["columns"]).index("party")
+        self.assertEqual(self.app.best_tree.item(
+            self.app.best_tree.get_children()[0], "values")[bidx], "单人")
+
+    def test_party_column_sorts_by_flag(self):
+        """组队列表头可三态排序，按真实标记排序（不是字符串）。"""
+        rows = [make_row("甲"), make_row("乙"), make_row("丙")]
+        for r, party in zip(rows, (False, True, False)):
+            r["party"] = party
+        self.app.rows = rows
+        self.app.rec_party_var.set("全部场次")
+        self.app.apply_filter()
+        self.app._on_sort("party")
+        idx = list(self.app.tree["columns"]).index("party")
+        vals = [self.app.tree.item(i, "values")[idx] for i in self.app.tree.get_children()]
+        self.assertEqual(vals, ["单人", "单人", "组队"], "升序：单人(0) 在前")
 
     def test_all_people_label_is_all_players(self):
         """玩家筛选的「全部」文案是「全部玩家」，不是裸「全部」。"""

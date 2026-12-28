@@ -29,7 +29,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.3.1"
+APP_VERSION = "1.3.2"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -54,6 +54,11 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.3.2", "date": "2026-12-28", "items": [
+        "近期战绩 / 最佳战绩新增「组队」列：按助攻反推这把是组队还是单人（接口不返回房间人数，口径用游戏源码的行为分倍率校验过，本机 50 场全部吻合）",
+        "筛选条最右新增组队下拉：组队 / 单人 / 全部场次，默认全部场次，点「重置查询」一并复位",
+        "组队列支持表头三态排序（单人 → 组队 → 恢复原始顺序）",
+    ]},
     {"version": "1.3.1", "date": "2026-12-28", "items": [
         "概览卡「勇士等级 N 级 (成员名)」右侧改为上下两行小字「今日获得 xx / 昨日获得 xx」：按游戏日口径汇总当日与昨日对局勇士积分，与每日统计「积分」同口径",
     ]},

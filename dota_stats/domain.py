@@ -50,6 +50,7 @@ SORT_KEYS = {
     "time": lambda r: r.get("time", ""),
     "who": lambda r: r.get("who", ""),
     "difficulty": _difficulty_sort_key,
+    "party": lambda r: 1 if r.get("party") else 0,
     "hero": lambda r: r.get("hero", ""),
     "duration": lambda r: r.get("durationSec", 0),
     "bp": lambda r: r.get("battlePoints", 0),
@@ -129,6 +130,18 @@ def task_bonus(match, duration_sec, battle_points):
             if rest in TASK_BONUS_CHOICES:
                 return rest
     return 0
+
+
+def is_party(match):
+    """这把是否组队（多人房）。
+
+    接口不返回房间人数，只能用助攻反推：源码里 isTeamGame = 房间内真人 ≥ 2，
+    只有组队局才乘行为分倍率（1.1 / 0.8 / 0.5），单排恒为 1.0。
+    实测本机 50 场：assists=0 的 20 场勇士积分全部能用「单排 1.0」精确还原；
+    assists>0 的 30 场没有任何一场能用 1.0 还原（必吃 1.1/0.8/0.5），
+    所以 assists>0 ⇒ 组队、assists=0 ⇒ 单人，口径与 task_bonus 一致。
+    """
+    return _num(match, "assists") > 0
 
 
 def match_efficiency(battle_points, bonus, duration_sec):
