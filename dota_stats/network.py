@@ -296,6 +296,7 @@ class DataFetcher:
                     "disconnected": bool(m.get("isDisconnected")),
                     "win": bool(m.get("win")),
                     "party": is_party(m),
+                    "partySrc": m.get("party_src") or "",
                     "durationText": fmt_duration(m.get("durationSec")),
                     "durationSec": sec,
                     "kills": m.get("kills") or 0,

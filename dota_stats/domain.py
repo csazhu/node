@@ -103,45 +103,123 @@ def battle_score(match):
     )
 
 
+def party_solutions(match, battle_points=None, duration_sec=None):
+    """穷举能精确还原本场勇士积分的 (timeMult, conductMult, taskBonus) 组合。
+
+    严格照 game-end-point.ts / game-end.ts 的运算顺序，**两次取整都要做**：
+        score    = Math.round(数据分)                    // CalculatePlayerScore
+        time     = Math.round(sqrt(分钟)*3) * timeMult    // GetGameTimePoints
+        base     = Math.max(0, Math.round((score+time) * 难度倍率 * 胜负倍率))
+                                                          // CalculatePlayerBattlePoints
+        matchPt  = Math.max(0, Math.round(base * 行为分倍率))
+        bp       = matchPt + 任务奖励
+    少了中间那次 base 取整就会把大量正常对局算成「对不上」，别省。
+    timeMult 由参战率决定（1 / 0.5 / 0 三档），掉线恒为 0；
+    行为分倍率：单排恒 1.0，组队按行为分取 1.1 / 1.0 / 0.8 / 0.5。
+    battle_points / duration_sec 用于覆盖 dict 里的同名字段（库列优先）。
+    返回 set，元素为 (time_mult, conduct_mult, task_bonus)；空集表示公式对不上。
+    """
+    diff = match.get("difficulty")
+    if diff not in DIFFICULTY_MULT:
+        return set()
+    raw_bp = match.get("battlePoints") if battle_points is None else battle_points
+    raw_sec = match.get("durationSec") if duration_sec is None else duration_sec
+    bp = int(raw_bp or 0)
+    sec = int(raw_sec or 0)
+    if bp <= 0:
+        return set()
+    score = battle_score(match)
+    time_points = _js_round(math.sqrt(sec / 60) * 3) if sec > 0 else 0
+    win_mult = 1.0 if match.get("win") else 0.5
+    # 掉线不给时间分（源码 CalculatePlayerBattlePoints）
+    time_mults = (0.0,) if match.get("isDisconnected") else (1.0, 0.5, 0.0)
+    # 只有获胜且未掉线才结算每日任务（源码 dailyTaskEligible）
+    bonus_ok = bool(match.get("win")) and not match.get("isDisconnected")
+    out = set()
+    for time_mult in time_mults:
+        raw = max(0, _js_round((score + time_points * time_mult) * DIFFICULTY_MULT[diff]))
+        base = max(0, _js_round(raw * win_mult))
+        for cm in CONDUCT_MULTS:
+            rest = bp - max(0, _js_round(base * cm))
+            if rest in TASK_BONUS_CHOICES and (rest == 0 or bonus_ok):
+                out.add((time_mult, cm, rest))
+    return out
+
+
+def party_of(match):
+    """判定这把是否组队，返回 (是否组队, 依据, 行为分倍率)。
+
+    源码 isTeamGame = 房间内真人 ≥ 2，只有组队局才乘行为分倍率（1.1/0.8/0.5），
+    单排恒 1.0。所以「单排倍率 1.0 无法还原本场勇士积分」就是组队的**排除性证明**，
+    比助攻可靠——塔杀等队友收获也可能计入助攻，assists=0 并不等于单人。
+    依据（第三项）：
+      "bp"       只用积分反推即可确定，倍率唯一
+      "bp_multi" 积分反推把候选缩到同一类（全组队或全单人），仍确定
+      "assists"  积分反推出现「组队/单人都成立」，退化为助攻兜底
+      "unknown"  公式对不上（老版本差异等），只能按助攻兜底
+    第三项返回反推到的行为分倍率；歧义或无法判定时返回 None。
+    """
+    sols = party_solutions(match)
+    cms = {cm for _tm, cm, _bonus in sols}
+    if not cms:
+        return _num(match, "assists") > 0, "unknown", None
+    solo_ok = 1.0 in cms
+    party_ok = bool(cms - {1.0})
+    if party_ok and not solo_ok:
+        # 1.0 还原不出来 ⇒ 必吃组队倍率 ⇒ 确凿组队
+        return True, ("bp" if len(cms) == 1 else "bp_multi"), (cms.pop() if len(cms) == 1 else None)
+    if solo_ok and not party_ok:
+        return False, "bp", 1.0
+    # 组队/单人都能解释：退化为助攻兜底（本机 74 场里仅 1 场）
+    return _num(match, "assists") > 0, "assists", None
+
+
+def is_party(match):
+    """这把是否组队；判定口径见 party_of。
+
+    库里已落库的判定（fetch_matches 注入的 "party" 键）优先，保证界面
+    与库内口径永远一致；没注入时才现算。
+    """
+    if isinstance(match.get("party"), bool):
+        return match["party"]
+    return party_of(match)[0]
+
+
 def task_bonus(match, duration_sec, battle_points):
     """反推这把勇士积分里含的每日任务奖励：0 / 60 / 80 / 100。
 
-    只有获胜且未掉线的对局才结算任务（源码 dailyTaskEligible）；
-    组队局（assists > 0 视为组队）行为分倍率可能吃 1.1/0.8/0.5，单排恒为 1.0。
-    无法还原（早期版本公式差异等）时保守返回 0。
+    只有获胜且未掉线的对局才结算任务（源码 dailyTaskEligible）。
+    行为分倍率按 party_of 的推导结果取，不再用助攻猜：
+    能唯一确定倍率时直接用，歧义/无法判定时把 4 个倍率全试一遍（取首个命中，
+    结果与旧口径一致但不再依赖助攻假设）。无法还原时保守返回 0。
     """
     if not match.get("win") or match.get("isDisconnected"):
-        return 0
-    diff = match.get("difficulty")
-    if diff not in DIFFICULTY_MULT:
         return 0
     bp = int(battle_points or 0)
     sec = int(duration_sec or 0)
     if bp <= 0:
         return 0
+    sols = party_solutions(match, battle_points, sec)
+    if sols:
+        # 任务奖励在所有可行解里必须一致，否则说明反推不唯一，保守取 0
+        bonuses = {bonus for _tm, _cm, bonus in sols}
+        if len(bonuses) == 1:
+            return bonuses.pop()
+        return 0
+    # 公式对不上（老版本差异）：退回旧的宽松尝试，避免整段效率统计塌成 0
+    diff = match.get("difficulty")
+    if diff not in DIFFICULTY_MULT:
+        return 0
     score = battle_score(match)
     time_points = _js_round(math.sqrt(sec / 60) * 3) if sec > 0 else 0
-    cms = CONDUCT_MULTS if _num(match, "assists") > 0 else (1.0,)
     for time_mult in (1.0, 0.5, 0.0):
         raw = max(0, _js_round((score + time_points * time_mult) * DIFFICULTY_MULT[diff]))
-        for cm in cms:
-            match_points = max(0, _js_round(raw * cm))
-            rest = bp - match_points
+        base = max(0, _js_round(raw * (1.0 if match.get("win") else 0.5)))
+        for cm in CONDUCT_MULTS:
+            rest = bp - max(0, _js_round(base * cm))
             if rest in TASK_BONUS_CHOICES:
                 return rest
     return 0
-
-
-def is_party(match):
-    """这把是否组队（多人房）。
-
-    接口不返回房间人数，只能用助攻反推：源码里 isTeamGame = 房间内真人 ≥ 2，
-    只有组队局才乘行为分倍率（1.1 / 0.8 / 0.5），单排恒为 1.0。
-    实测本机 50 场：assists=0 的 20 场勇士积分全部能用「单排 1.0」精确还原；
-    assists>0 的 30 场没有任何一场能用 1.0 还原（必吃 1.1/0.8/0.5），
-    所以 assists>0 ⇒ 组队、assists=0 ⇒ 单人，口径与 task_bonus 一致。
-    """
-    return _num(match, "assists") > 0
 
 
 def match_efficiency(battle_points, bonus, duration_sec):

@@ -13,7 +13,7 @@ import os
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
-from dota_stats.domain import task_bonus
+from dota_stats.domain import party_of, task_bonus
 
 DB_FILE_NAME = "matches.db"
 
@@ -27,6 +27,13 @@ CREATE TABLE IF NOT EXISTS matches (
     duration_sec   INTEGER NOT NULL DEFAULT 0,
     battle_points  INTEGER NOT NULL DEFAULT 0,
     win            INTEGER NOT NULL DEFAULT 0,
+    -- 是否组队：1 组队 / 0 单人 / -1 无法判定。由勇士积分反推（domain.party_of），
+    -- 不再单看助攻（塔杀等队友收益也会计入助攻，assists=0 不等于单人）。
+    party          INTEGER NOT NULL DEFAULT -1,
+    -- 反推出的行为分倍率；候选不唯一或无法判定时为 NULL
+    conduct_mult   REAL,
+    -- 判定依据：bp / bp_multi / assists / unknown，留痕便于复核
+    party_src      TEXT,
     raw_json       TEXT    NOT NULL,
     UNIQUE (user_id, ended_at)
 );
@@ -65,14 +72,65 @@ def connect(db_path):
     return conn
 
 
+# 旧库补列：SQLite 的 ALTER TABLE ADD COLUMN 不支持 IF NOT EXISTS，
+# 只能先查 PRAGMA 再补。新增列一律带默认值，保证老数据可直接读。
+MIGRATE_COLUMNS = (
+    ("party", "INTEGER NOT NULL DEFAULT -1"),
+    ("conduct_mult", "REAL"),
+    ("party_src", "TEXT"),
+)
+
+
 def init_db(db_path):
-    """建表 + 索引（幂等，可反复调用）。返回规范化后的路径。"""
+    """建表 + 索引 + 旧库补列（幂等，可反复调用）。返回规范化后的路径。"""
     parent = os.path.dirname(os.path.abspath(db_path))
     if parent:
         os.makedirs(parent, exist_ok=True)
     with connect(db_path) as conn:
         conn.executescript(SCHEMA)
+        have = {r[1] for r in conn.execute("PRAGMA table_info(matches)")}
+        for name, decl in MIGRATE_COLUMNS:
+            if name not in have:
+                conn.execute(f"ALTER TABLE matches ADD COLUMN {name} {decl}")
     return db_path
+
+
+def _party_fields(match):
+    """按 domain.party_of 算好三列：(party 整数, conduct_mult, party_src)。"""
+    is_party_, src, cm = party_of(match)
+    if src == "unknown":
+        return -1, None, src
+    # 歧义场（assists 兜底）倍率不唯一，不写实数，避免误导
+    return (1 if is_party_ else 0), cm, src
+
+
+def backfill_party(db_path):
+    """把库内所有对局按勇士积分重推一遍组队判定，回填 party 三列。
+
+    幂等：每次都全量重算（74 场量级、毫秒级），这样公式一改就能整体刷新，
+    不会留下「上次算错、这次不修」的脏数据。返回更新行数。
+    先跑 init_db 保证旧库已补上三列，单独调用也不炸。
+    """
+    init_db(db_path)
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT id, raw_json, duration_sec, battle_points FROM matches"
+        ).fetchall()
+        updated = 0
+        for row_id, raw, sec, bp in rows:
+            try:
+                m = json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(m, dict):
+                continue
+            party, cm, src = _party_fields(m)
+            conn.execute(
+                "UPDATE matches SET party=?, conduct_mult=?, party_src=? WHERE id=?",
+                (party, cm, src, row_id),
+            )
+            updated += 1
+    return updated
 
 
 def game_date_of(utc_str, tz_offset=8, start_hour=8):
@@ -101,15 +159,18 @@ def upsert_matches(db_path, user_id, matches, tz_offset=8, start_hour=8):
             if not ended:
                 continue
             date = game_date_of(ended, tz_offset, start_hour)
+            party, cm, src = _party_fields(m)
             cur = conn.execute(
                 "INSERT OR IGNORE INTO matches "
                 "(user_id, ended_at, game_date, game_month, duration_sec, "
-                " battle_points, win, raw_json) VALUES (?,?,?,?,?,?,?,?)",
+                " battle_points, win, party, conduct_mult, party_src, raw_json) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     str(user_id), str(ended), date, date[:7],
                     int(m.get("durationSec") or 0),
                     int(m.get("battlePoints") or 0),
                     1 if m.get("win") else 0,
+                    party, cm, src,
                     json.dumps(m, ensure_ascii=False, separators=(",", ":")),
                 ),
             )
@@ -228,9 +289,15 @@ def _range_start(db_path, user_id, days):
 
 
 def fetch_matches(db_path, user_id, days=None):
-    """按 ended_at 倒序取回原始对局 dict 列表（供 derive_rows_days 复用）。"""
+    """按 ended_at 倒序取回原始对局 dict 列表（供 derive_rows_days 复用）。
+
+    连带把库里已落库的组队判定注入 raw dict（键 party / conduct_mult /
+    party_src），界面因此直接读库、不再每次重算；库里为 -1（未判定）时
+    不注入，交给 domain.party_of 现算，保证与库内口径一致。
+    """
     start = _range_start(db_path, user_id, days)
-    sql = "SELECT raw_json FROM matches WHERE user_id=?"
+    sql = ("SELECT raw_json, party, conduct_mult, party_src FROM matches "
+           "WHERE user_id=?")
     args = [str(user_id)]
     if start:
         sql += " AND game_date>=?"
@@ -238,7 +305,20 @@ def fetch_matches(db_path, user_id, days=None):
     sql += " ORDER BY ended_at DESC"
     with connect(db_path) as conn:
         rows = conn.execute(sql, args).fetchall()
-    return [json.loads(r[0]) for r in rows]
+    out = []
+    for raw, party, cm, src in rows:
+        try:
+            m = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(m, dict):
+            continue
+        if party is not None and int(party) >= 0:
+            m["party"] = bool(party)
+            m["conduct_mult"] = cm
+            m["party_src"] = src
+        out.append(m)
+    return out
 
 
 def _fmt_time(sec):
