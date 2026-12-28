@@ -56,8 +56,9 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
             "seasonNextPoint": 0,
         }
         self.avg_duration = 0
-        # 每人今日获得的勇士积分（按 uid，从本地库读；独立于 profile 以免影响比对）
+        # 每人今日/昨日获得的勇士积分（按 uid，从本地库读；独立于 profile 以免影响比对）
         self.today_points = {}
+        self.yesterday_points = {}
         self._card_signature = None
         self.member_open = True
         # 战绩表排序：0=原始顺序 / 1=升序 / 2=降序

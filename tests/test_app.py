@@ -467,8 +467,10 @@ class TestGuiSmoke(unittest.TestCase):
             # 用真实事件循环驱动：应用内部有自续 after 轮询，update() 会一直不返回，
             # 因此这里跑 mainloop，条件满足或超时后 quit 退出。
             def check():
-                # 每轮 3 次接口调用；跑满至少 3 轮 = 9 次调用且当前不在刷新中
-                if (count[0] >= 9 and not app.ctrl.running) or time.monotonic() > deadline:
+                # 每轮 3 次接口调用；跑满至少 3 轮 = 9 次调用即可退出。
+                # 自动刷新常开时结束一轮会立刻安排下一轮，running=True 属预期态，
+                # 不能把「捕获 running=False 空档」作为退出条件（30ms 窗口易被 after 回调占满）。
+                if count[0] >= 9 or time.monotonic() > deadline:
                     root.quit()
                     return
                 root.after(5, check)
@@ -479,7 +481,6 @@ class TestGuiSmoke(unittest.TestCase):
             self.assertGreaterEqual(count[0], 9, "自动刷新应连续跑完至少 3 轮（每轮 3 接口）")
             self.assertIn("更新于", app.lbl_updated.cget("text"))
             self.assertEqual(app.lbl_status.cget("text"), "")
-            self.assertFalse(app.ctrl.running)
         finally:
             if app is not None:
                 app._on_close()

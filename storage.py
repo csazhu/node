@@ -11,7 +11,7 @@
 import json
 import os
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from dota_stats.domain import task_bonus
 
@@ -204,6 +204,14 @@ def today_points(db_path, user_id, game_date=None):
             (str(user_id), date),
         ).fetchone()
     return int(row[0] or 0)
+
+
+def yesterday_points(db_path, user_id, game_date=None):
+    """某玩家昨日（按游戏日口径）获得的勇士积分合计；无对局返回 0。"""
+    today = game_date or game_date_of(datetime.now(timezone.utc).isoformat())
+    y, m, d = (int(v) for v in today.split("-"))
+    day = (date(y, m, d) - timedelta(days=1)).isoformat()
+    return today_points(db_path, user_id, day)
 
 
 def _range_start(db_path, user_id, days):

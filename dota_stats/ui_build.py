@@ -650,8 +650,9 @@ class UIBuildMixin:
         某人多出「（N 点还没加）」「今日获得 xx」等同行小字时只会让整列一起
         变宽，不会像「每人一个独立 Frame」那样把该行列撑宽、与其它行和表头
         错位（R065）。每格是「主值 + 副行」：成员格副行显示个人等级（勇士+会员），
-        排名格副行显示周年庆签到积分与今日是否签到；勇士等级主行右侧显示
-        「今日获得 xx」，会员等级主行右侧显示「有效期至 YYYY-MM-DD」。
+        排名格副行显示周年庆签到积分与今日是否签到；勇士等级主行右侧上下两行
+        显示「今日获得 xx / 昨日获得 xx」，会员等级主行右侧显示
+        「有效期至 YYYY-MM-DD」。
         """
         for slave in self.cards_frame.grid_slaves():
             if int(slave.grid_info().get("row", 0)) >= 1:
@@ -678,18 +679,23 @@ class UIBuildMixin:
                     pending = ttk.Label(top_row, text=" ", style="CardWarn.TLabel")
                     pending.pack(side="left", anchor="s", padx=(S1, 0), pady=(0, 3))
                 elif i in (2, 3):
-                    # 主行右侧同行附加小字：勇士等级放「今日获得 xx」，
-                    # 会员等级放「有效期至 YYYY-MM-DD」；副行都是缺口（放大强调）
+                    # 主行右侧附加小字：勇士等级上下两行「今日获得 xx /
+                    # 昨日获得 xx」，会员等级放「有效期至 YYYY-MM-DD」；
+                    # 副行都是缺口（放大强调）
                     top_row = tk.Frame(cell, bg=PANEL)
                     top_row.pack(anchor="w", fill="x")
                     lbl = ttk.Label(top_row, text="—", style="SoftResult.TLabel")
                     lbl.pack(side="left")
-                    extra = ttk.Label(top_row, text=" ", style="CardSub.TLabel")
-                    extra.pack(side="left", anchor="s", padx=(S2, 0), pady=(0, 3))
                     if i == 2:
-                        today = extra
+                        gains = tk.Frame(top_row, bg=PANEL)
+                        gains.pack(side="left", anchor="n", padx=(S2, 0), pady=(2, 0))
+                        today = ttk.Label(gains, text=" ", style="CardSub.TLabel")
+                        today.pack(anchor="w")
+                        yesterday = ttk.Label(gains, text=" ", style="CardSub.TLabel")
+                        yesterday.pack(anchor="w")
                     else:
-                        expire = extra
+                        expire = ttk.Label(top_row, text=" ", style="CardSub.TLabel")
+                        expire.pack(side="left", anchor="s", padx=(S2, 0), pady=(0, 3))
                 else:
                     lbl = ttk.Label(cell, text="—", style="SoftResult.TLabel")
                     lbl.pack(anchor="w")
@@ -702,7 +708,7 @@ class UIBuildMixin:
                     lead.pack(side="left")
                     num = ttk.Label(sub_row, text="", style="CardSubNum.TLabel")
                     num.pack(side="left", padx=(S1, 0))
-                    cells.append((lbl, lead, num, today))
+                    cells.append((lbl, lead, num, today, yesterday))
                 elif i == 3:
                     # 会员等级副行：距下一级缺口（放大强调）；到期日在主行右侧
                     sub_row = tk.Frame(cell, bg=PANEL)

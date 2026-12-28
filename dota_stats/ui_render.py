@@ -453,7 +453,8 @@ class UIRenderMixin:
 
         副行：成员格显示个人等级（勇士 + 会员），排名格显示周年庆签到积分；
         今日未签到补一句黄字提醒，已签到则显示「今日 N 分」（今日翻的是道具时
-        显示道具名），颜色换成绿色。勇士等级主行右侧同行显示「今日获得 xx」。
+        显示道具名），颜色换成绿色。勇士等级主行右侧上下两行显示
+        「今日获得 xx / 昨日获得 xx」。
         """
         sig = tuple(
             (uid, p.get("rank"), p.get("seasonLevel"), p.get("seasonNeed"),
@@ -461,7 +462,7 @@ class UIRenderMixin:
              p.get("totalLevel"), p.get("pendingPoint"),
              p.get("checkinPoints"), p.get("checkinToday"), p.get("checkinTodayText"),
              p.get("matchCount"), p.get("winCount"),
-             self.today_points.get(uid))
+             self.today_points.get(uid), self.yesterday_points.get(uid))
             for uid, p in self.profiles.items()
         )
         if not force and sig == self._card_signature:
@@ -494,10 +495,15 @@ class UIRenderMixin:
                         text=f"今日 {today}" if today else "",
                         style="CardDone.TLabel",
                     )
-            # 2 勇士等级 + 距下一级（缺口数值单独放大强调）+ 同行「今日获得 xx」
-            today_pts = self.today_points.get(person["uid"])
+            # 2 勇士等级 + 距下一级（缺口数值单独放大强调）+ 右侧上下两行获得积分
+            uid = person["uid"]
+            today_pts = self.today_points.get(uid)
+            yesterday_pts = self.yesterday_points.get(uid)
             today_text = (
                 f"今日获得 {today_pts:,}" if today_pts is not None else EMPTY
+            )
+            yesterday_text = (
+                f"昨日获得 {yesterday_pts:,}" if yesterday_pts is not None else EMPTY
             )
             if p.get("seasonLevel") is not None:
                 # 等级后带成员名：方便只截这一小格也能看出是谁的等级
@@ -516,6 +522,7 @@ class UIRenderMixin:
                 cells[2][1].config(text=EMPTY)
                 cells[2][2].config(text="")
             cells[2][3].config(text=today_text)
+            cells[2][4].config(text=yesterday_text)
             # 3 会员等级 + 距下一级（同款放大）+ 主行右侧「有效期至 YYYY-MM-DD」
             expire = p.get("memberExpire")
             expire_text = (
