@@ -1,8 +1,17 @@
 {
-  "version": "1.3.4",
+  "version": "1.3.5",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.3.5",
+      "date": "2026-12-29",
+      "items": [
+        "签到满 28 天后不再提示「今日未签到」，改为不显眼的灰字「签到已满」",
+        "点「刷新」按钮，按钮下方给出小字反馈：「刷新中…」→「刷新完成 HH:MM」或「刷新失败」，3 秒后自动消失",
+        "手动刷新的提示只在手动点击时出现，自动刷新轮保持无感知（不改状态栏、不闪小字）"
+      ]
+    },
     {
       "version": "1.3.4",
       "date": "2026-12-29",

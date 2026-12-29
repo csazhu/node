@@ -35,7 +35,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.3.4"
+APP_VERSION = "1.3.5"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -60,6 +60,11 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.3.5", "date": "2026-12-29", "items": [
+        "签到满 28 天后不再提示「今日未签到」，改为不显眼的灰字「签到已满」",
+        "点「刷新」按钮，按钮下方给出小字反馈：「刷新中…」→「刷新完成 HH:MM」或「刷新失败」，3 秒后自动消失",
+        "手动刷新的提示只在手动点击时出现，自动刷新轮保持无感知（不改状态栏、不闪小字）",
+    ]},
     {"version": "1.3.4", "date": "2026-12-29", "items": [
         "修正源码运行（run_py.bat）与双击 exe 各写一个战绩库的问题：现在两种启动方式都用程序目录下的同一个 matches.db，场次与统计不再对不上",
         "启动时自动把早期源码运行留下的 dota_stats/matches.db 并入主库（按身份与结束时间排重、别人的对局仍归别人），合并后原文件改名留档不删除",
