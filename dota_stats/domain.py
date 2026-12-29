@@ -307,6 +307,25 @@ def member_expire_text(info):
 # 签到板上算作「积分」的奖励类型；memberDays / resetVoucher 是道具，不计入合计
 CHECKIN_POINT_TYPES = ("season", "member")
 
+# 本期签到板总格数：prizes.at 最大 28（4/12/20/28 是道具日），翻满 28 天即封顶
+CHECKIN_FULL_DAYS = 28
+
+
+def checkin_full(board):
+    """本期签到板是否已翻满（28 天）。满后今日未签到不再算「待办」，界面改灰字。
+
+    板子缺失返回 None（未知），由界面显示占位符；flips 按 day 去重计数，
+    接口补数造成的重复日期不会虚增天数。
+    """
+    if not isinstance(board, dict):
+        return None
+    days = {
+        str(flip.get("day"))
+        for flip in (board.get("flips") or [])
+        if isinstance(flip, dict) and flip.get("day")
+    }
+    return len(days) >= CHECKIN_FULL_DAYS
+
 
 def checkin_summary(board):
     """周年庆签到板（checkInBoard）→ (本期已签到积分合计, 今日是否已签到)。

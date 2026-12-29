@@ -44,6 +44,8 @@ class UIBuildMixin:
         style.configure("Muted.TLabel", background=BG, foreground=MUTED, font=(FONT_UI, 9))
         style.configure("Faint.TLabel", background=BG, foreground=FAINT, font=(FONT_UI, 9))
         style.configure("Error.TLabel", background=BG, foreground=DANGER, font=(FONT_UI, 9))
+        # 刷新成功小字：低饱和绿，与失败红成对，同样只用小字不抢主按钮
+        style.configure("Success.TLabel", background=BG, foreground=SUCCESS, font=(FONT_UI, 9))
         style.configure("Chip.TLabel", background=PANEL_SOFT, foreground=MUTED,
                         font=(FONT_UI, 9), padding=(7, 3))
         # 排序提示：未排序=中性灰提示；排序中=强调色高亮，随点击切换、醒目
@@ -63,6 +65,9 @@ class UIBuildMixin:
         # 今日已签到：同字号绿色，与「今日未签到」黄字成对，一眼区分完成/待办
         style.configure("CardDone.TLabel", background=PANEL, foreground=SUCCESS,
                         font=(FONT_UI, 9, "bold"))
+        # 签到已满（本期 28 天翻完）：灰字不抢眼，不再当成待办
+        style.configure("CardIdle.TLabel", background=PANEL, foreground=FAINT,
+                        font=(FONT_UI, 9))
         style.configure("Section.TLabel", background=BG, foreground=MUTED, font=(FONT_UI, 10, "bold"))
         style.configure("DayHead.TLabel", background=PANEL_SOFT, foreground=MUTED, font=(FONT_UI, 9, "bold"))
         style.configure("DayCell.TLabel", background=PANEL, foreground=TEXT, font=(FONT_NUM, 11))
@@ -194,6 +199,13 @@ class UIBuildMixin:
             command=self.refresh,
         )
         self.btn_refresh.pack(anchor="e")
+        # 刷新结果小字：常驻占位（空串用空格保高度），手动刷新时依次显示
+        # 「刷新中…」→「刷新完成 HH:MM」/「刷新失败」，3 秒后自动清空。
+        # 固定 width + 右对齐，避免文字长短变化把顶栏撑宽（R026 同口径）。
+        self.lbl_refresh_state = ttk.Label(
+            refresh_box, text=" ", style="Muted.TLabel", width=18, anchor="e",
+        )
+        self.lbl_refresh_state.pack(anchor="e", pady=(S1, 0))
         auto_row = ttk.Frame(refresh_box, style="Dark.TFrame")
         auto_row.pack(anchor="w", pady=(S1, 0))
         self.auto_chk = tk.Checkbutton(

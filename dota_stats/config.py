@@ -25,6 +25,8 @@ PREF_AUTO_REFRESH = "pref_auto_refresh"
 FETCH_MAX_ATTEMPTS = 5
 FETCH_RETRY_INTERVAL_S = 0.5
 FETCH_SPIN_MS = 120          # 手动刷新时按钮旋转动画的帧间隔
+# 手动刷新按钮下方的结果小字停留时长：「刷新完成」/「刷新失败」显示这么久后自动清空
+FETCH_NOTICE_MS = 3000
 # 单轮 = 1 次 Firebase token 刷新 + 3 个业务接口（各走独立线程并行）。业务接口正常 <1s，
 # 给 5s 容忍抖动；token 端点走境外代理，给 10s。失败由线程内重试兜住，不再靠下一轮。
 API_TIMEOUT = 5.0

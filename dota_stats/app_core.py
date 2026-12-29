@@ -46,6 +46,8 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
             "checkinPoints": None,
             "checkinToday": None,
             "checkinTodayText": None,
+            # 本期签到板是否已翻满 28 天（满后「今日未签到」改灰字「签到已满」）
+            "checkinFull": None,
             "matchCount": None,
             "winCount": None,
             "memberPointTotal": 0,
@@ -103,6 +105,8 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
         self._spin_active = False
         self._spin_timer = None
         self._spin_idx = 0
+        # 按钮下方结果小字（刷新中…/刷新完成/刷新失败）的自动清空定时器
+        self._notice_timer = None
 
         self.cfg = load_json("config.json")
         # 代理写进 config.json：启动即按配置重建 opener，直接双击 exe 也能走代理
@@ -215,6 +219,7 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
         self._round_cancel.set()  # 在途线程立即退出、不再入队
         self._sync_cancel.set()   # 全量同步线程也立即收手
         self._stop_spin()
+        self._cancel_notice_timer()
         self.ctrl.stop()
         if self._sync_window is not None:
             try:

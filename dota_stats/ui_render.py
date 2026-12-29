@@ -461,6 +461,7 @@ class UIRenderMixin:
              p.get("memberLevel"), p.get("memberNeed"), p.get("memberExpire"),
              p.get("totalLevel"), p.get("pendingPoint"),
              p.get("checkinPoints"), p.get("checkinToday"), p.get("checkinTodayText"),
+             p.get("checkinFull"),
              p.get("matchCount"), p.get("winCount"),
              self.today_points.get(uid), self.yesterday_points.get(uid))
             for uid, p in self.profiles.items()
@@ -488,7 +489,11 @@ class UIRenderMixin:
             else:
                 cells[1][1].config(text=f"签到积分 {pts:,}")
                 if p.get("checkinToday") is False:
-                    cells[1][2].config(text="今日未签到", style="CardWarn.TLabel")
+                    # 本期已翻满 28 天：不是待办，改灰字「签到已满」不抢眼
+                    if p.get("checkinFull"):
+                        cells[1][2].config(text="签到已满", style="CardIdle.TLabel")
+                    else:
+                        cells[1][2].config(text="今日未签到", style="CardWarn.TLabel")
                 else:
                     today = p.get("checkinTodayText")
                     cells[1][2].config(

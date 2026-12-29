@@ -5,10 +5,13 @@ import queue
 import threading
 import storage
 from datetime import datetime
-from .config import FETCH_MAX_ATTEMPTS, FETCH_RETRY_INTERVAL_S, FETCH_SPIN_MS, PREF_AUTO_REFRESH
+from .config import (
+    FETCH_MAX_ATTEMPTS, FETCH_NOTICE_MS, FETCH_RETRY_INTERVAL_S, FETCH_SPIN_MS,
+    PREF_AUTO_REFRESH,
+)
 from .domain import (
-    checkin_summary, checkin_today_gain, member_expire_text, pending_point_text,
-    total_level,
+    checkin_full, checkin_summary, checkin_today_gain, member_expire_text,
+    pending_point_text, total_level,
 )
 from .network import FetchCancelled, fetch_with_retry
 
@@ -89,6 +92,41 @@ class UIFetchMixin:
             self._spin_timer = None
         self._set_refresh_label("刷新")
 
+    # ---------- 按钮下方结果小字：刷新中… / 刷新完成 / 刷新失败 ----------
+    def _set_refresh_notice(self, text, style="Muted.TLabel", keep_ms=None):
+        """更新按钮下方小字；keep_ms 给定时到点自动清空（空格保行高）。
+
+        只改文字与样式，不动状态栏、不碰鼠标光标（R034/R010）。
+        """
+        lbl = getattr(self, "lbl_refresh_state", None)
+        if lbl is None or self._closed:
+            return
+        self._cancel_notice_timer()
+        try:
+            lbl.config(text=text, style=style)
+        except Exception:
+            return  # 窗口销毁过程中不再碰控件
+        if keep_ms:
+            self._notice_timer = self.root.after(keep_ms, self._clear_refresh_notice)
+
+    def _clear_refresh_notice(self):
+        self._notice_timer = None
+        lbl = getattr(self, "lbl_refresh_state", None)
+        if lbl is None or self._closed:
+            return
+        try:
+            lbl.config(text=" ", style="Muted.TLabel")
+        except Exception:
+            pass
+
+    def _cancel_notice_timer(self):
+        if getattr(self, "_notice_timer", None) is not None:
+            try:
+                self.root.after_cancel(self._notice_timer)
+            except Exception:
+                pass
+            self._notice_timer = None
+
     def _begin_fetch(self, manual=False):
         """启动一组取数线程：3 接口各一线程并行，成功即止，失败最多 5 次、间隔 0.5s。
 
@@ -118,6 +156,7 @@ class UIFetchMixin:
         if manual:
             self._manual_busy = True
             self._start_spin()
+            self._set_refresh_notice("刷新中…")
 
         self._round = {
             "seq": seq, "ranking": None, "info": None, "recent": None,
@@ -273,9 +312,11 @@ class UIFetchMixin:
         if isinstance(info.get("checkInBoard"), dict):
             points, checked = checkin_summary(info["checkInBoard"])
             today_text, _ = checkin_today_gain(info["checkInBoard"])
+            full = checkin_full(info["checkInBoard"])
         else:
             points, checked = info.get("checkinPoints"), info.get("checkinToday")
             today_text = info.get("checkinTodayText")
+            full = info.get("checkinFull")
         return {
             "seasonLevel": season_level,
             "seasonNeed": (
@@ -297,6 +338,8 @@ class UIFetchMixin:
             "checkinPoints": points,
             "checkinToday": checked,
             "checkinTodayText": today_text,
+            # 本期签到板是否已翻满 28 天：满后不再提示「今日未签到」
+            "checkinFull": full,
             "matchCount": info.get("matchCount"),
             "winCount": info.get("winCount"),
             "memberPointTotal": info.get("memberPointTotal") or 0,
@@ -441,6 +484,7 @@ class UIFetchMixin:
         self._manual_busy = False
         if manual_done:
             self._stop_spin()  # 仅手动轮有特效；自动轮完全无感知，不碰按钮与状态栏
+            self._settle_manual_notice(r)
         if r is None:
             return
         try:
@@ -458,6 +502,19 @@ class UIFetchMixin:
             self._rendered_once = True
             if not self._closed:
                 self.ctrl.finished()  # 勾上自动刷新才会安排 5 秒后的下一轮
+
+    def _settle_manual_notice(self, r):
+        """手动轮收尾的结果小字：全部接口成功→「刷新完成 HH:MM」，有失败→「刷新失败」。"""
+        if r is None:
+            self._set_refresh_notice("刷新失败", "Error.TLabel", FETCH_NOTICE_MS)
+            return
+        if r.get("failed"):
+            self._set_refresh_notice("刷新失败", "Error.TLabel", FETCH_NOTICE_MS)
+        else:
+            self._set_refresh_notice(
+                f"刷新完成 {datetime.now().strftime('%H:%M')}",
+                "Success.TLabel", FETCH_NOTICE_MS,
+            )
 
     def _data_signature(self, data):
         """取展示内容相关的字段做比对；排除 updatedAt 等每次刷新都变的时间戳。"""
