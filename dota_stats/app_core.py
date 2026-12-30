@@ -275,6 +275,7 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
                 info_raw = storage.load_snapshot(self.db_path, uid, "info")
                 if info_raw:
                     fields = self._info_fields(json.loads(info_raw))
+                    fields = self._apply_member_claim_fields(fields, uid)
                     profile.update(fields)
                     if uid == self.uid:
                         self._last_info_fields = fields

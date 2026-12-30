@@ -304,6 +304,64 @@ def member_expire_text(info):
     return str(raw).strip()[:10]
 
 
+# 会员每日签到固定奖励 100 积分（接口 checkIn.memberPoint.dailyPoint 领取前为 100，
+# 领取后归 0）；仅在接口已领完不再给出当日面额时作入库/展示兜底。
+MEMBER_DAILY_POINT = 100
+
+
+def member_active(info):
+    """会员是否有效：info.member.enable 为 False 表示未开通，缺 member 也按未知处理。"""
+    if not isinstance(info, dict):
+        return False
+    member = info.get("member")
+    if not isinstance(member, dict):
+        return False
+    return member.get("enable") is not False
+
+
+def member_checkin_state(info):
+    """info.checkIn.memberPoint → 会员每日签到待领/补签状态。
+
+    接口字段：dailyPoint（今日可领积分，>0 表示今日未领；领取后为 0）、
+    catchUpDays / catchUpPoint（漏签补领天数与积分，最多 7 天）。
+    同一 POST /api/player/{uid}/check-in 同时完成今日领取与补签，无额外参数。
+    缺失 checkIn.memberPoint 返回 None。
+    """
+    if not isinstance(info, dict):
+        return None
+    check_in = info.get("checkIn")
+    if not isinstance(check_in, dict):
+        return None
+    mp = check_in.get("memberPoint")
+    if not isinstance(mp, dict):
+        return None
+
+    def _int(v):
+        try:
+            return int(v or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    daily = _int(mp.get("dailyPoint"))
+    active = member_active(info)
+    return {
+        "active": active,
+        "dailyPoint": daily,
+        "catchUpDays": _int(mp.get("catchUpDays")),
+        "catchUpPoint": _int(mp.get("catchUpPoint")),
+        "claimable": bool(active and daily > 0),
+    }
+
+
+def member_checkin_text(point):
+    """会员每日签到已领文案：绿色小字「（今日100分）」，无积分返回 None。"""
+    try:
+        n = int(point or 0)
+    except (TypeError, ValueError):
+        n = 0
+    return f"（今日{n}分）" if n > 0 else None
+
+
 # 签到板上算作「积分」的奖励类型；memberDays / resetVoucher 是道具，不计入合计
 CHECKIN_POINT_TYPES = ("season", "member")
 

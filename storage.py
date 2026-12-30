@@ -14,9 +14,11 @@ import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
 from dota_stats.domain import (
+    MEMBER_DAILY_POINT,
     checkin_flip_for_day,
     checkin_reward,
     checkin_summary,
+    member_checkin_state,
     party_of,
     task_bonus,
 )
@@ -77,6 +79,24 @@ CREATE TABLE IF NOT EXISTS checkin_log (
     raw_json      TEXT    NOT NULL DEFAULT ''
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_checkin_user_day ON checkin_log(user_id, day);
+-- 会员每日签到（积分自动领取）记录：与周年庆签到板分开存。
+-- day 用 UTC 日期（与会员每日签到 00:00 UTC 重置同口径）；claimed 1=今日已领。
+-- daily_point=今日基础奖励，catchup_days/catchup_point=本次一并补签的天数与积分，
+-- total_point=本次实际领取合计；claimed_at 为本地时间，source=auto/sync。
+CREATE TABLE IF NOT EXISTS member_checkin_log (
+    user_id       TEXT    NOT NULL,
+    day           TEXT    NOT NULL,
+    claimed       INTEGER NOT NULL DEFAULT 0,
+    daily_point   INTEGER NOT NULL DEFAULT 0,
+    catchup_days  INTEGER NOT NULL DEFAULT 0,
+    catchup_point INTEGER NOT NULL DEFAULT 0,
+    total_point   INTEGER NOT NULL DEFAULT 0,
+    source        TEXT    NOT NULL DEFAULT '',
+    claimed_at    TEXT    NOT NULL DEFAULT '',
+    raw_json      TEXT    NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_member_checkin_user_day
+    ON member_checkin_log(user_id, day);
 """
 
 
@@ -714,6 +734,126 @@ def mark_checkin(db_path, user_id, day, period="", source="auto", checked_at=Non
             (str(user_id), str(day)),
         ).fetchone()
     return _checkin_dict(row)
+
+
+# ================= 会员每日签到自动领取记录（member_checkin_log） =================
+def _member_checkin_dict(row):
+    if row is None:
+        return None
+    d = dict(row)
+    d["claimed"] = bool(int(d.get("claimed") or 0))
+    return d
+
+
+def get_member_checkin(db_path, user_id, day):
+    """读某会员某天（UTC 日期）的积分领取记录；不存在返回 None。"""
+    with connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM member_checkin_log WHERE user_id=? AND day=?",
+            (str(user_id), str(day)),
+        ).fetchone()
+    return _member_checkin_dict(row)
+
+
+def is_member_claimed(db_path, user_id, day):
+    """本地库是否已记录该日会员积分领取成功（今日领过就不再请求接口）。"""
+    row = get_member_checkin(db_path, user_id, day)
+    return bool(row and row.get("claimed"))
+
+
+def list_member_checkins(db_path, user_id, limit=None):
+    """按日期倒序取会员签到领取记录（排查 / 测试用）。"""
+    sql = "SELECT * FROM member_checkin_log WHERE user_id=? ORDER BY day DESC"
+    args = [str(user_id)]
+    if limit:
+        sql += " LIMIT ?"
+        args.append(int(limit))
+    with connect(db_path) as conn:
+        rows = conn.execute(sql, args).fetchall()
+    return [_member_checkin_dict(r) for r in rows]
+
+
+def mark_member_claim(db_path, user_id, day, daily_point=0, catchup_days=0,
+                      catchup_point=0, total_point=None, source="auto",
+                      claimed_at=None, raw_json="", now=None):
+    """记录会员每日签到已领取；同一天幂等，已有领取记录不覆盖时间与来源。
+
+    返回该天最新记录。total_point 缺省按 daily_point + catchup_point 计算。
+    """
+    stamp = claimed_at or _local_stamp(now)
+    existing = get_member_checkin(db_path, user_id, day)
+    if existing and existing.get("claimed"):
+        return existing
+    daily = int(daily_point or 0)
+    cdays = int(catchup_days or 0)
+    cpoint = int(catchup_point or 0)
+    total = (daily + cpoint) if total_point is None else int(total_point or 0)
+    with connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO member_checkin_log(user_id, day, claimed, daily_point, "
+            "catchup_days, catchup_point, total_point, source, claimed_at, raw_json) "
+            "VALUES (?,?,1,?,?,?,?,?,?,?) ON CONFLICT(user_id, day) DO UPDATE SET "
+            "claimed=1, daily_point=excluded.daily_point, "
+            "catchup_days=excluded.catchup_days, catchup_point=excluded.catchup_point, "
+            "total_point=excluded.total_point, source=excluded.source, "
+            "claimed_at=excluded.claimed_at, raw_json=excluded.raw_json",
+            (str(user_id), str(day), daily, cdays, cpoint, total,
+             str(source or ""), stamp, raw_json or ""),
+        )
+        row = conn.execute(
+            "SELECT * FROM member_checkin_log WHERE user_id=? AND day=?",
+            (str(user_id), str(day)),
+        ).fetchone()
+    return _member_checkin_dict(row)
+
+
+def sync_member_checkin(db_path, user_id, info, today=None, now=None,
+                        source="sync"):
+    """把 info.checkIn.memberPoint 同步进 member_checkin_log（被动记录，不代签）。
+
+    - 已领过的记录不降级、不覆盖领取时间；
+    - 会员未开通/缺 memberPoint 不写记录；
+    - dailyPoint>0 表示今日还未领：记一条 claimed=0 待领状态（供排查与去重）；
+    - dailyPoint<=0 且会员有效：视为今日已领（可能已在别处领取），记 claimed=1；
+      接口领完后不再给当日面额，按会员每日固定 100 分兜底入库。
+    返回该天记录（未写返回 None）。
+    """
+    st = member_checkin_state(info)
+    if st is None:
+        return None
+    today = str(today or utc_today())
+    existing = get_member_checkin(db_path, user_id, today)
+    if existing and existing.get("claimed"):
+        return existing
+    if not st.get("active"):
+        return existing
+    check_in = info.get("checkIn") if isinstance(info, dict) else {}
+    raw = json.dumps(check_in or {}, ensure_ascii=False, separators=(",", ":"))
+    if st.get("dailyPoint", 0) > 0:
+        with connect(db_path) as conn:
+            conn.execute(
+                "INSERT INTO member_checkin_log(user_id, day, claimed, daily_point, "
+                "catchup_days, catchup_point, total_point, source, claimed_at, raw_json) "
+                "VALUES (?,?,0,?,?,?,0,?, '', ?) ON CONFLICT(user_id, day) DO UPDATE SET "
+                "claimed=0, daily_point=excluded.daily_point, "
+                "catchup_days=excluded.catchup_days, catchup_point=excluded.catchup_point, "
+                "total_point=0, source=excluded.source, raw_json=excluded.raw_json",
+                (str(user_id), today, int(st.get("dailyPoint") or 0),
+                 int(st.get("catchUpDays") or 0), int(st.get("catchUpPoint") or 0),
+                 str(source or ""), raw),
+            )
+            row = conn.execute(
+                "SELECT * FROM member_checkin_log WHERE user_id=? AND day=?",
+                (str(user_id), today),
+            ).fetchone()
+        return _member_checkin_dict(row)
+    return mark_member_claim(
+        db_path, user_id, today,
+        daily_point=MEMBER_DAILY_POINT,
+        catchup_days=int(st.get("catchUpDays") or 0),
+        catchup_point=int(st.get("catchUpPoint") or 0),
+        source=source, now=now, raw_json=raw,
+    )
 
 
 def indexes(db_path):

@@ -10,8 +10,8 @@ from .config import (
     PREF_AUTO_CHECKIN, PREF_AUTO_REFRESH,
 )
 from .domain import (
-    checkin_full, checkin_summary, checkin_today_gain, member_expire_text,
-    pending_point_text, total_level,
+    MEMBER_DAILY_POINT, checkin_full, checkin_summary, checkin_today_gain,
+    member_checkin_state, member_expire_text, pending_point_text, total_level,
 )
 from .network import AlreadyCheckedIn, FetchCancelled, fetch_with_retry
 
@@ -97,12 +97,22 @@ class UIFetchMixin:
         else:
             self._begin_fetch()
 
-    def _auto_checkin_worker(self, uid, fetcher, info, cancel, max_attempts, retry_s):
-        """取数子线程内执行：签到板同步入库，未签到且开启自动签到时去签到。
+    def _sync_member_checkin_record(self, uid, info, today=None):
+        """把 info.checkIn.memberPoint 同步进本地会员签到表（只写库，不发请求）。"""
+        try:
+            storage.sync_member_checkin(self.db_path, uid, info, today)
+        except Exception:
+            pass
 
-        返回 (最新 info, 是否有更新后的 info 需要覆盖快照)。只访问 SQLite 与
-        网络，不碰任何 Tk 控件（R009）。去重两道闸：本地库已记录今天签到、
-        或服务端签到板 checkedToday=true，都不再发签到请求。
+    def _auto_checkin_worker(self, uid, fetcher, info, cancel, max_attempts, retry_s):
+        """取数子线程内执行：签到板同步入库；只对自己的账号自动签到/领会员积分。
+
+        - 所有已导入成员的周年庆签到板状态都同步入库（被动展示，不代签）；
+        - 普通签到（/check-in-board）与会员每日积分领取（/check-in）只对自己的
+          账号（uid == self.uid）执行，绝不替其他成员做决定；
+        - 会员每日领取没有开关：取到 info 就领，今日已领（本地库有记录）则跳过；
+        - 只访问 SQLite 与网络，不碰任何 Tk 控件（R009）。
+        返回 (最新 info, 是否有更新后的 info 需要覆盖快照)。
         """
         if not isinstance(info, dict):
             return info, False
@@ -112,8 +122,24 @@ class UIFetchMixin:
             storage.sync_checkin_board(self.db_path, uid, board, today)
         except Exception:
             pass
+        if uid != getattr(self, "uid", None):
+            return info, False        # 别人的账号只展示，不代签、不代领
         if cancel.is_set() or self._closed:
             return info, False
+        # 自己的会员签到状态先入库（已领过时后续不会再请求会员签到接口）
+        self._sync_member_checkin_record(uid, info, today)
+        cur, changed = self._anniversary_checkin_worker(
+            uid, fetcher, info, today, cancel, max_attempts, retry_s)
+        if cancel.is_set() or self._closed:
+            return cur, changed
+        cur, member_posted = self._member_checkin_worker(
+            uid, fetcher, cur, today, cancel, max_attempts, retry_s)
+        return cur, bool(changed or member_posted)
+
+    def _anniversary_checkin_worker(self, uid, fetcher, info, today, cancel,
+                                    max_attempts, retry_s):
+        """周年庆签到板每日签到（仅自己的账号）：返回 (最新 info, 是否更新)。"""
+        board = info.get("checkInBoard")
         try:
             if storage.is_checked_in(self.db_path, uid, today):
                 return info, False
@@ -196,6 +222,86 @@ class UIFetchMixin:
         except Exception:
             pass
         return info, False
+
+    @staticmethod
+    def _merge_member_checkin_info(info, resp):
+        """把会员签到响应（player + memberPoint）并回旧 info；无有效数据返回 None。"""
+        player = resp.get("player") if isinstance(resp.get("player"), dict) else None
+        mp = resp.get("memberPoint") if isinstance(resp.get("memberPoint"), dict) else None
+        if player is None and mp is None:
+            return None
+        merged = dict(info)
+        if player:
+            for k, v in player.items():
+                if k in ("checkInBoard", "properties") and not v:
+                    continue
+                merged[k] = v
+        check_in = (
+            dict(info.get("checkIn")) if isinstance(info.get("checkIn"), dict) else {}
+        )
+        if isinstance(player, dict) and isinstance(player.get("checkIn"), dict):
+            check_in.update(player["checkIn"])
+        if mp is not None:
+            check_in["memberPoint"] = mp
+        else:
+            check_in["memberPoint"] = {
+                "dailyPoint": 0, "catchUpDays": 0, "catchUpPoint": 0,
+            }
+        merged["checkIn"] = check_in
+        return merged
+
+    def _member_checkin_worker(self, uid, fetcher, info, today, cancel,
+                               max_attempts, retry_s):
+        """会员每日积分自动领取（无开关，仅自己的账号）：返回 (最新 info, 是否更新)。
+
+        今日已领（本地库有 claimed=1 记录）直接跳过，不再请求会员签到接口；
+        info 显示 dailyPoint<=0（未开通/已领）同样不请求。补签与今日签到是
+        同一个无参数 POST，服务端一并处理并返回 memberPoint + player。
+        """
+        self._sync_member_checkin_record(uid, info, today)
+        try:
+            if storage.is_member_claimed(self.db_path, uid, today):
+                return info, False
+        except Exception:
+            pass
+        st = member_checkin_state(info)
+        if not st or not st.get("claimable"):
+            return info, False
+        if cancel.is_set() or self._closed:
+            return info, False
+        try:
+            resp, err = fetch_with_retry(
+                fetcher.fetch_member_checkin, cancel, max_attempts, retry_s)
+        except FetchCancelled:
+            return info, False
+        if err or not isinstance(resp, dict):
+            return info, False
+        # 领取成功（含补签）：先落库，防止本轮/下一轮重复请求
+        try:
+            storage.mark_member_claim(
+                self.db_path, uid, today,
+                daily_point=st.get("dailyPoint", 0),
+                catchup_days=st.get("catchUpDays", 0),
+                catchup_point=st.get("catchUpPoint", 0),
+                source="auto",
+                raw_json=json.dumps(resp, ensure_ascii=False, separators=(",", ":")),
+            )
+        except Exception:
+            pass
+        new_info = self._merge_member_checkin_info(info, resp)
+        if new_info is None:
+            # 409 空包等：回查完整 info 拿最新等级与签到状态
+            try:
+                fetched, err2 = fetch_with_retry(
+                    fetcher.fetch_info, cancel, max_attempts, retry_s)
+            except FetchCancelled:
+                return info, False
+            if not err2 and isinstance(fetched, dict):
+                new_info = fetched
+        if new_info is None:
+            return info, False
+        self._sync_member_checkin_record(uid, new_info, today)
+        return new_info, True
 
     # ---------- 刷新中特效：只在手动刷新的那组线程在途时显示 ----------
     _SPIN_FRAMES = ("◐", "◓", "◑", "◒")
@@ -474,6 +580,17 @@ class UIFetchMixin:
             points, checked = info.get("checkinPoints"), info.get("checkinToday")
             today_text = info.get("checkinTodayText")
             full = info.get("checkinFull")
+        member_st = member_checkin_state(info)
+        if member_st is not None:
+            _member_claimed = bool(
+                member_st["active"] and member_st["dailyPoint"] <= 0)
+            _member_point = (
+                (member_st["dailyPoint"] or MEMBER_DAILY_POINT)
+                if _member_claimed else 0
+            )
+        else:
+            _member_claimed = bool(info.get("memberClaimedToday"))
+            _member_point = int(info.get("memberTodayPoint") or 0)
         return {
             "seasonLevel": season_level,
             "seasonNeed": (
@@ -497,6 +614,9 @@ class UIFetchMixin:
             "checkinTodayText": today_text,
             # 本期签到板是否已翻满 28 天：满后不再提示「今日未签到」
             "checkinFull": full,
+            # 会员每日积分签到：今日是否已领 + 今日奖励积分（自己的账号以本地库为准）
+            "memberClaimedToday": _member_claimed,
+            "memberTodayPoint": _member_point,
             "matchCount": info.get("matchCount"),
             "winCount": info.get("winCount"),
             "memberPointTotal": info.get("memberPointTotal") or 0,
@@ -512,6 +632,27 @@ class UIFetchMixin:
             "seasonCurrPoint": info.get("seasonCurrrentLevelPoint") or 0,
             "seasonNextPoint": info.get("seasonNextLevelPoint") or 0,
         }
+
+    def _apply_member_claim_fields(self, fields, uid):
+        """会员每日签到展示字段：只有自己的账号按本地库今日领取记录显示。
+
+        其他成员不代领也不展示「今日100分」；自己的账号若本地库已有今日记录，
+        以库为准（claimed / daily_point），避免旧 info 快照把已领状态冲掉。
+        """
+        if uid != getattr(self, "uid", None):
+            fields["memberClaimedToday"] = False
+            fields["memberTodayPoint"] = 0
+            return fields
+        try:
+            rec = storage.get_member_checkin(self.db_path, uid, storage.utc_today())
+        except Exception:
+            return fields
+        if rec is not None:
+            fields["memberClaimedToday"] = bool(rec.get("claimed"))
+            fields["memberTodayPoint"] = (
+                int(rec.get("daily_point") or 0) if rec.get("claimed") else 0
+            )
+        return fields
 
     def _on_data_info(self, payload, uid=None):
         """会员/赛季资料：取数线程已写库；这里只按 changed 决定是否重绘。
@@ -535,7 +676,8 @@ class UIFetchMixin:
             info = payload  # 测试/兜底：直接给 dict
         if not isinstance(info, dict):
             return
-        fields = self._info_fields(info)
+        fields = self._apply_member_claim_fields(
+            self._info_fields(info), uid if uid is not None else self.uid)
         profile = self.profiles.setdefault(uid or self.uid, {})
         if fields != profile or not self._rendered_once:
             profile.update(fields)

@@ -9,6 +9,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 from .config import API_BASE, API_TIMEOUT, AUTO_REFRESH_INTERVAL_MS, FETCH_MAX_ATTEMPTS, FETCH_RETRY_INTERVAL_S, TOKEN_CACHE_TTL, TOKEN_TIMEOUT, TOKEN_URL
 from .domain import (
+    MEMBER_DAILY_POINT,
     checkin_full,
     checkin_summary,
     checkin_today_gain,
@@ -17,6 +18,7 @@ from .domain import (
     is_party,
     local_time_str,
     match_efficiency,
+    member_checkin_state,
     member_expire_text,
     pending_point_text,
     task_bonus,
@@ -240,6 +242,27 @@ class DataFetcher:
                 raise AlreadyCheckedIn() from e
             raise
 
+    def fetch_member_checkin(self):
+        """会员每日积分签到：POST /api/player/{uid}/check-in（无 body）。
+
+        与漏签补签是同一个接口：服务端按 memberPoint.catchUpDays 自动一并补领
+        （最多 7 天），无需额外参数；重复调用幂等。成功返回
+        {"memberPoint": {...}, "player": {...}}（player 含最新会员等级/积分字段）。
+        409 视为今日已领，返回空 dict 交给调用方回查/补记。
+        """
+        token = self._get_token()
+        url = API_BASE + f"/api/player/{self.cfg['userId']}/check-in"
+        try:
+            return http_json(
+                url, method="POST",
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=self.api_timeout,
+            )
+        except urllib.error.HTTPError as e:
+            if e.code == 409:
+                return {}
+            raise
+
     def for_identity(self, identity):
         """派生某个已导入身份的取数器：各自持有 token 缓存，不共享凭证。"""
         cfg = dict(self.cfg)
@@ -356,6 +379,17 @@ class DataFetcher:
             points, checked = info.get("checkinPoints"), info.get("checkinToday")
             today_text = info.get("checkinTodayText")
             full = info.get("checkinFull")
+        member_st = member_checkin_state(info)
+        if member_st is not None:
+            member_claimed = bool(
+                member_st["active"] and member_st["dailyPoint"] <= 0)
+            member_point = (
+                (member_st["dailyPoint"] or MEMBER_DAILY_POINT)
+                if member_claimed else 0
+            )
+        else:
+            member_claimed = bool(info.get("memberClaimedToday"))
+            member_point = int(info.get("memberTodayPoint") or 0)
         return {
             "rank": ranking.get("rank", "-"),
             "seasonLevel": season_level,
@@ -380,6 +414,9 @@ class DataFetcher:
             "checkinTodayText": today_text,
             # 本期签到板是否已翻满 28 天：满后不再提示「今日未签到」
             "checkinFull": full,
+            # 会员每日积分签到：今日是否已领 + 今日奖励积分
+            "memberClaimedToday": member_claimed,
+            "memberTodayPoint": member_point,
             "matchCount": info.get("matchCount"),
             "winCount": info.get("winCount"),
             # 等级预测 / 勇士计算用原始经验值

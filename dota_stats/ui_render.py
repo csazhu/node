@@ -4,7 +4,7 @@ import math
 import tkinter as tk
 from tkinter import ttk
 from datetime import datetime, timedelta
-from .domain import MEMBER_BASE, MEMBER_STEP, SORT_KEYS, WARRIOR_BASE, WARRIOR_STEP, fmt_duration, fmt_gap, level_cum, level_from_exp
+from .domain import MEMBER_BASE, MEMBER_STEP, SORT_KEYS, WARRIOR_BASE, WARRIOR_STEP, fmt_duration, fmt_gap, level_cum, level_from_exp, member_checkin_text
 from .identity import ALL_DATES, ALL_PEOPLE
 from .ui_build import ALL_DIFF, DIFF_LEVELS, PARTY_ALL, RECENT_ALL_DIFF
 from .theme import ACCENT, ACCENT_SOFT, BG, BTN_HOVER, DANGER, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S2, SELF_ROW_BG, SELF_ROW_BG_ALT, TEXT
@@ -466,6 +466,7 @@ class UIRenderMixin:
         sig = tuple(
             (uid, p.get("rank"), p.get("seasonLevel"), p.get("seasonNeed"),
              p.get("memberLevel"), p.get("memberNeed"), p.get("memberExpire"),
+             p.get("memberClaimedToday"), p.get("memberTodayPoint"),
              p.get("totalLevel"), p.get("pendingPoint"),
              p.get("checkinPoints"), p.get("checkinToday"), p.get("checkinTodayText"),
              p.get("checkinFull"),
@@ -552,11 +553,21 @@ class UIRenderMixin:
                     cells[3][1].config(text=f"距 {p['memberLevel'] + 1} 级还差")
                     cells[3][2].config(text=fmt_gap(need))
                 cells[3][3].config(text=expire_text)
+                # 会员每日积分已领：缺口后面显示绿色小字「（今日100分）」
+                member_reward = (
+                    member_checkin_text(p.get("memberTodayPoint"))
+                    if p.get("memberClaimedToday") else None
+                )
+                cells[3][4].config(
+                    text=member_reward or EMPTY,
+                    style=f"CardDone{suf}.TLabel",
+                )
             else:
                 cells[3][0].config(text="— 级")
                 cells[3][1].config(text=EMPTY)
                 cells[3][2].config(text="")
                 cells[3][3].config(text=expire_text)
+                cells[3][4].config(text=EMPTY, style=f"CardDone{suf}.TLabel")
             # 4 总场次 / 5 胜率
             count = p.get("matchCount")
             cells[4][0].config(text=f"{count:,}" if count else "—")

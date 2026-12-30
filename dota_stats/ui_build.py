@@ -782,7 +782,10 @@ class UIBuildMixin:
                     lead.pack(side="left")
                     num = ttk.Label(sub_row, text="", style=f"CardSubNum{suf}.TLabel")
                     num.pack(side="left", padx=(S1, 0))
-                    cells.append((lbl, lead, num, expire))
+                    # 会员每日积分已领小字（绿色，与签到奖励同色），紧跟在缺口后
+                    reward = ttk.Label(sub_row, text=" ", style=f"CardDone{suf}.TLabel")
+                    reward.pack(side="left", padx=(S1, 0))
+                    cells.append((lbl, lead, num, expire, reward))
                 elif i == 1:
                     # 排名副行：签到积分（中性色）+ 未签到提醒（黄字，两个 Label 并排）
                     sub_row = tk.Frame(cell, bg=row_bg)

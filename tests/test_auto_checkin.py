@@ -164,6 +164,7 @@ class TestAutoCheckinWorker(unittest.TestCase):
         self.app.cfg = dict(CFG)
         self.app.db_path = self.db
         self.app._closed = False
+        self.app.uid = "u1"
         self.cancel = threading.Event()
 
     def tearDown(self):
