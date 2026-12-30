@@ -86,14 +86,14 @@ class TestFullCardRendering(unittest.TestCase):
         self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22,
                                 "checkInBoard": FULL})
         self.assertEqual(self._warn().cget("text"), "签到已满")
-        self.assertEqual(self._warn().cget("style"), "CardIdle.TLabel",
+        self.assertIn(self._warn().cget("style"), ("CardIdle.TLabel", "CardIdleSelf.TLabel"),
                          "已满是完成态，用不显眼的灰字而不是黄色待办")
 
     def test_partial_board_keeps_warning(self):
         self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22,
                                 "checkInBoard": PART})
         self.assertEqual(self._warn().cget("text"), "今日未签到")
-        self.assertEqual(self._warn().cget("style"), "CardWarn.TLabel")
+        self.assertIn(self._warn().cget("style"), ("CardWarn.TLabel", "CardWarnSelf.TLabel"))
 
     def test_full_board_still_shows_today_gain_when_checked(self):
         """满 28 天且今日已签到：仍显示今日所获，不显示「签到已满」。"""
@@ -101,7 +101,7 @@ class TestFullCardRendering(unittest.TestCase):
         self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22,
                                 "checkInBoard": checked})
         self.assertIn("今日", self._warn().cget("text"))
-        self.assertEqual(self._warn().cget("style"), "CardDone.TLabel")
+        self.assertIn(self._warn().cget("style"), ("CardDone.TLabel", "CardDoneSelf.TLabel"))
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 import tkinter as tk
 from tkinter import ttk
 from .identity import ALL_DATES, ALL_PEOPLE
-from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, FULL, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _divider
+from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, FULL, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SELF_ROW_BG, SELF_ROW_BG_ALT, SUCCESS, TEXT, _divider
 
 
 # 战绩表里「排名 / 玩家 / 难度 / 组队」四列统一宽度：内容都短（1~2 位数字、2~4 字
@@ -68,6 +68,16 @@ class UIBuildMixin:
         # 签到已满（本期 28 天翻完）：灰字不抢眼，不再当成待办
         style.configure("CardIdle.TLabel", background=PANEL, foreground=FAINT,
                         font=(FONT_UI, 9))
+        # 自己账号行专用的卡片副文本样式：仅背景换成 SELF_ROW_BG，前景与字号不变
+        style.configure("CardSubSelf.TLabel", background=SELF_ROW_BG, foreground=MUTED, font=(FONT_UI, 9))
+        style.configure("CardSubNumSelf.TLabel", background=SELF_ROW_BG, foreground=FULL,
+                        font=(FONT_NUM, 18, "bold"))
+        style.configure("CardWarnSelf.TLabel", background=SELF_ROW_BG, foreground=ACCENT,
+                        font=(FONT_UI, 9, "bold"))
+        style.configure("CardDoneSelf.TLabel", background=SELF_ROW_BG, foreground=SUCCESS,
+                        font=(FONT_UI, 9, "bold"))
+        style.configure("CardIdleSelf.TLabel", background=SELF_ROW_BG, foreground=FAINT,
+                        font=(FONT_UI, 9))
         style.configure("Section.TLabel", background=BG, foreground=MUTED, font=(FONT_UI, 10, "bold"))
         style.configure("DayHead.TLabel", background=PANEL_SOFT, foreground=MUTED, font=(FONT_UI, 9, "bold"))
         style.configure("DayCell.TLabel", background=PANEL, foreground=TEXT, font=(FONT_NUM, 11))
@@ -112,6 +122,8 @@ class UIBuildMixin:
         style.configure("SoftHead.TLabel", background=PANEL, foreground=TEXT, font=(FONT_UI, 11, "bold"))
         style.configure("SoftValue.TLabel", background=PANEL, foreground=ACCENT, font=(FONT_UI, 11, "bold"))
         style.configure("SoftResult.TLabel", background=PANEL, foreground=TEXT, font=(FONT_UI, 11, "bold"))
+        # 自己账号行：只换整行背景色，字体颜色仍与其它成员一致（R077）
+        style.configure("SoftResultSelf.TLabel", background=SELF_ROW_BG, foreground=TEXT, font=(FONT_UI, 11, "bold"))
         for orient in ("Vertical", "Horizontal"):
             style.configure(
                 f"Dark.{orient}.TScrollbar", background=LINE, troughcolor=BG,
@@ -711,74 +723,77 @@ class UIBuildMixin:
         ncols = len(self.cards_headers)
         for row, person in enumerate(self.identities, start=1):
             data_row, line_row = row * 2 - 1, row * 2
+            is_self = person["is_self"]
+            row_bg = SELF_ROW_BG if is_self else PANEL
+            suf = "Self" if is_self else ""
             cells = []
             for i in range(ncols):
-                cell = tk.Frame(self.cards_frame, bg=PANEL)
+                cell = tk.Frame(self.cards_frame, bg=row_bg)
                 cell.grid(row=data_row, column=i, sticky="ew",
                           padx=(S3, S2), pady=(S2, S2))
-                tk.Frame(cell, bg=ACCENT if i == 0 and person["is_self"] else LINE,
+                tk.Frame(cell, bg=ACCENT if i == 0 and is_self else LINE,
                          height=2, width=28).pack(anchor="w", pady=(0, S1))
                 lbl = None
                 if i == 0:
                     # 成员格：主行是成员名，右侧同行放未加点黄字「（N 点还没加）」；
                     # 副行是个人等级（勇士 + 会员）
-                    top_row = tk.Frame(cell, bg=PANEL)
+                    top_row = tk.Frame(cell, bg=row_bg)
                     top_row.pack(anchor="w", fill="x")
-                    lbl = ttk.Label(top_row, text="—", style="SoftResult.TLabel")
+                    lbl = ttk.Label(top_row, text="—", style=f"SoftResult{suf}.TLabel")
                     lbl.pack(side="left")
-                    pending = ttk.Label(top_row, text=" ", style="CardWarn.TLabel")
+                    pending = ttk.Label(top_row, text=" ", style=f"CardWarn{suf}.TLabel")
                     pending.pack(side="left", anchor="s", padx=(S1, 0), pady=(0, 3))
                 elif i in (2, 3):
                     # 主行右侧附加小字：勇士等级上下两行「今日获得 xx /
                     # 昨日获得 xx」，会员等级放「有效期至 YYYY-MM-DD」；
                     # 副行都是缺口（放大强调）
-                    top_row = tk.Frame(cell, bg=PANEL)
+                    top_row = tk.Frame(cell, bg=row_bg)
                     top_row.pack(anchor="w", fill="x")
-                    lbl = ttk.Label(top_row, text="—", style="SoftResult.TLabel")
+                    lbl = ttk.Label(top_row, text="—", style=f"SoftResult{suf}.TLabel")
                     lbl.pack(side="left")
                     if i == 2:
-                        gains = tk.Frame(top_row, bg=PANEL)
+                        gains = tk.Frame(top_row, bg=row_bg)
                         gains.pack(side="left", anchor="n", padx=(S2, 0), pady=(2, 0))
-                        today = ttk.Label(gains, text=" ", style="CardSub.TLabel")
+                        today = ttk.Label(gains, text=" ", style=f"CardSub{suf}.TLabel")
                         today.pack(anchor="w")
-                        yesterday = ttk.Label(gains, text=" ", style="CardSub.TLabel")
+                        yesterday = ttk.Label(gains, text=" ", style=f"CardSub{suf}.TLabel")
                         yesterday.pack(anchor="w")
                     else:
-                        expire = ttk.Label(top_row, text=" ", style="CardSub.TLabel")
+                        expire = ttk.Label(top_row, text=" ", style=f"CardSub{suf}.TLabel")
                         expire.pack(side="left", anchor="s", padx=(S2, 0), pady=(0, 3))
                 else:
-                    lbl = ttk.Label(cell, text="—", style="SoftResult.TLabel")
+                    lbl = ttk.Label(cell, text="—", style=f"SoftResult{suf}.TLabel")
                     lbl.pack(anchor="w")
                 if i == 2:
                     # 勇士等级副行：「距 N 级还差」用小灰字，缺口数值单独放大
                     # 并用强调色（CardSubNum），一眼扫到关键缺口
-                    sub_row = tk.Frame(cell, bg=PANEL)
+                    sub_row = tk.Frame(cell, bg=row_bg)
                     sub_row.pack(anchor="w", pady=(S1, 0))
-                    lead = ttk.Label(sub_row, text=" ", style="CardSub.TLabel")
+                    lead = ttk.Label(sub_row, text=" ", style=f"CardSub{suf}.TLabel")
                     lead.pack(side="left")
-                    num = ttk.Label(sub_row, text="", style="CardSubNum.TLabel")
+                    num = ttk.Label(sub_row, text="", style=f"CardSubNum{suf}.TLabel")
                     num.pack(side="left", padx=(S1, 0))
                     cells.append((lbl, lead, num, today, yesterday))
                 elif i == 3:
                     # 会员等级副行：距下一级缺口（放大强调）；到期日在主行右侧
-                    sub_row = tk.Frame(cell, bg=PANEL)
+                    sub_row = tk.Frame(cell, bg=row_bg)
                     sub_row.pack(anchor="w", pady=(S1, 0))
-                    lead = ttk.Label(sub_row, text=" ", style="CardSub.TLabel")
+                    lead = ttk.Label(sub_row, text=" ", style=f"CardSub{suf}.TLabel")
                     lead.pack(side="left")
-                    num = ttk.Label(sub_row, text="", style="CardSubNum.TLabel")
+                    num = ttk.Label(sub_row, text="", style=f"CardSubNum{suf}.TLabel")
                     num.pack(side="left", padx=(S1, 0))
                     cells.append((lbl, lead, num, expire))
                 elif i == 1:
                     # 排名副行：签到积分（中性色）+ 未签到提醒（黄字，两个 Label 并排）
-                    sub_row = tk.Frame(cell, bg=PANEL)
+                    sub_row = tk.Frame(cell, bg=row_bg)
                     sub_row.pack(anchor="w", pady=(S1, 0))
-                    pts = ttk.Label(sub_row, text=" ", style="CardSub.TLabel")
+                    pts = ttk.Label(sub_row, text=" ", style=f"CardSub{suf}.TLabel")
                     pts.pack(side="left")
-                    warn = ttk.Label(sub_row, text="", style="CardWarn.TLabel")
+                    warn = ttk.Label(sub_row, text="", style=f"CardWarn{suf}.TLabel")
                     warn.pack(side="left", padx=(S1, 0))
                     cells.append((lbl, pts, warn))
                 else:
-                    sub = ttk.Label(cell, text=" ", style="CardSub.TLabel")
+                    sub = ttk.Label(cell, text=" ", style=f"CardSub{suf}.TLabel")
                     sub.pack(anchor="w", pady=(S1, 0))
                     cells.append((lbl, sub, pending) if i == 0 else (lbl, sub))
             tk.Frame(self.cards_frame, bg=LINE, height=1).grid(

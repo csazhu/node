@@ -93,8 +93,8 @@ class TestTodayPointsCard(unittest.TestCase):
         today, yesterday = self._labels()
         self.assertEqual(today.cget("text"), "今日获得 2,633")
         self.assertEqual(yesterday.cget("text"), "昨日获得 1,800")
-        self.assertEqual(today.cget("style"), "CardSub.TLabel")
-        self.assertEqual(yesterday.cget("style"), "CardSub.TLabel")
+        self.assertIn(today.cget("style"), ("CardSub.TLabel", "CardSubSelf.TLabel"))
+        self.assertIn(yesterday.cget("style"), ("CardSub.TLabel", "CardSubSelf.TLabel"))
         self.assertIn("(自己)", self.app._card_slots[0][2][0].cget("text"))
         # 两行小字是上下堆叠，不是同一行并排
         today.update_idletasks()

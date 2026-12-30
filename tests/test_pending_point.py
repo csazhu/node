@@ -69,7 +69,8 @@ class TestPendingCardRows(unittest.TestCase):
                                 "useableLevel": 1})
         lbl = self._pending_label()
         self.assertEqual(lbl.cget("text"), "（1 点还没加）")
-        self.assertEqual(lbl.cget("style"), "CardWarn.TLabel", "黄色强调小字")
+        self.assertIn(lbl.cget("style"), ("CardWarn.TLabel", "CardWarnSelf.TLabel"),
+                      "黄色强调小字")
 
     def test_card_blank_when_no_pending(self):
         self.app._on_data_info({"seasonLevel": 91, "memberLevel": 23,

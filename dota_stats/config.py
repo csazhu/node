@@ -37,7 +37,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.3.6"
+APP_VERSION = "1.3.7"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -62,6 +62,10 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.3.7", "date": "2026-12-30", "items": [
+        "概览矩阵、每日 / 每月统计、近期战绩、最佳战绩里自己的账号整行改用低饱和暖墨底色，与其它成员区分（字体颜色保持不变）",
+        "暖墨底色分两档交替，保持斑马纹层次，长时间查看不刺眼",
+    ]},
     {"version": "1.3.6", "date": "2026-12-30", "items": [
         "新增自动签到：顶栏新增「自动签到」勾选（默认开启），今天还没签到就自动去签到，已签到则不会重复签",
         "每日签到记录写入本地 SQLite 库 checkin_log：是否签到、拿到什么奖励、签到时间、签到板累计积分等，重启后不重复签",

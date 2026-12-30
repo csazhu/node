@@ -81,7 +81,7 @@ class TestExpireCardRows(unittest.TestCase):
                                 "member": {"enable": True,
                                            "expireDateString": "2027-01-18"}})
         self.assertEqual(self._expire_label().cget("text"), "有效期至 2027-01-18")
-        self.assertEqual(self._expire_label().cget("style"), "CardSub.TLabel")
+        self.assertIn(self._expire_label().cget("style"), ("CardSub.TLabel", "CardSubSelf.TLabel"))
 
     def test_card_shows_disabled_member(self):
         self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22,

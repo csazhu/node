@@ -1,8 +1,16 @@
 {
-  "version": "1.3.6",
+  "version": "1.3.7",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.3.7",
+      "date": "2026-12-30",
+      "items": [
+        "概览矩阵、每日 / 每月统计、近期战绩、最佳战绩里自己的账号整行改用低饱和暖墨底色，与其它成员区分（字体颜色保持不变）",
+        "暖墨底色分两档交替，保持斑马纹层次，长时间查看不刺眼"
+      ]
+    },
     {
       "version": "1.3.6",
       "date": "2026-12-30",

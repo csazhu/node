@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from .domain import MEMBER_BASE, MEMBER_STEP, SORT_KEYS, WARRIOR_BASE, WARRIOR_STEP, fmt_duration, fmt_gap, level_cum, level_from_exp
 from .identity import ALL_DATES, ALL_PEOPLE
 from .ui_build import ALL_DIFF, DIFF_LEVELS, PARTY_ALL, RECENT_ALL_DIFF
-from .theme import ACCENT, ACCENT_SOFT, BG, BTN_HOVER, DANGER, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S2, TEXT
+from .theme import ACCENT, ACCENT_SOFT, BG, BTN_HOVER, DANGER, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S2, SELF_ROW_BG, SELF_ROW_BG_ALT, TEXT
 
 
 class UIRenderMixin:
@@ -209,6 +209,9 @@ class UIRenderMixin:
         if tree is not None:
             tree.tag_configure("odd", background=PANEL, foreground=TEXT)
             tree.tag_configure("even", background=PANEL_SOFT, foreground=TEXT)
+            # 自己账号行：整行暖墨底（两档斑马纹），字体颜色不变（R077）
+            tree.tag_configure("self_odd", background=SELF_ROW_BG, foreground=TEXT)
+            tree.tag_configure("self_even", background=SELF_ROW_BG_ALT, foreground=TEXT)
 
     # ---------- 区块渲染：每日统计（仅近期战绩接口成功才重建） ----------
     def _render_stats_rows(self, frame, cols_def, rows, canvas):
@@ -232,7 +235,11 @@ class UIRenderMixin:
         for c in frame.winfo_children():
             c.destroy()
         for idx, (d, cells) in enumerate(zip(rows, display)):
-            bg = PANEL if idx % 2 == 0 else PANEL_SOFT
+            is_self = d.get("who", self.self_name) == self.self_name
+            if is_self:
+                bg = SELF_ROW_BG if idx % 2 == 0 else SELF_ROW_BG_ALT
+            else:
+                bg = PANEL if idx % 2 == 0 else PANEL_SOFT
             row = tk.Frame(frame, bg=bg)
             row.pack(fill="x")
             for i, ((text, w), val) in enumerate(zip(cols_def, cells)):
@@ -475,6 +482,7 @@ class UIRenderMixin:
                 break
             p = self.profiles.get(person["uid"], {})
             cells = self._card_slots[i]
+            suf = "Self" if person["is_self"] else ""
             # 0 成员 + 个人等级（勇士 + 会员）+ 主行右侧未加点黄字提示
             cells[0][0].config(text=person["name"] + ("（自己）" if person["is_self"] else ""))
             total = p.get("totalLevel")
@@ -485,20 +493,20 @@ class UIRenderMixin:
             pts = p.get("checkinPoints")
             if pts is None:
                 cells[1][1].config(text=EMPTY)
-                cells[1][2].config(text="", style="CardWarn.TLabel")
+                cells[1][2].config(text="", style=f"CardWarn{suf}.TLabel")
             else:
                 cells[1][1].config(text=f"签到积分 {pts:,}")
                 if p.get("checkinToday") is False:
                     # 本期已翻满 28 天：不是待办，改灰字「签到已满」不抢眼
                     if p.get("checkinFull"):
-                        cells[1][2].config(text="签到已满", style="CardIdle.TLabel")
+                        cells[1][2].config(text="签到已满", style=f"CardIdle{suf}.TLabel")
                     else:
-                        cells[1][2].config(text="今日未签到", style="CardWarn.TLabel")
+                        cells[1][2].config(text="今日未签到", style=f"CardWarn{suf}.TLabel")
                 else:
                     today = p.get("checkinTodayText")
                     cells[1][2].config(
                         text=f"今日 {today}" if today else "",
-                        style="CardDone.TLabel",
+                        style=f"CardDone{suf}.TLabel",
                     )
             # 2 勇士等级 + 距下一级（缺口数值单独放大强调）+ 右侧上下两行获得积分
             uid = person["uid"]
@@ -666,9 +674,13 @@ class UIRenderMixin:
         tree.delete(*tree.get_children())
         self._tree_rows[key] = {}
         for r, values in zip(rows, display):
+            idx = len(self._tree_rows[key])
+            is_self = (r.get("who") == self.self_name
+                       or (r.get("uid") is not None and r.get("uid") == getattr(self, "uid", None)))
+            pref = "self_" if is_self else ""
             iid = tree.insert(
                 "", "end", values=values,
-                tags=("even" if len(self._tree_rows[key]) % 2 else "odd",),
+                tags=(f"{pref}{'even' if idx % 2 else 'odd'}",),
             )
             self._tree_rows[key][iid] = r
         if view and view != (0.0, 1.0) and tree.get_children():

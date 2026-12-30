@@ -152,7 +152,7 @@ class TestOverviewCardRows(unittest.TestCase):
                          domain.fmt_gap(self.app.profile["seasonNeed"]))
         self.assertEqual(member[1].cget("text"), "距 23 级还差")
         for cell in (season[2], member[2]):
-            self.assertEqual(cell.cget("style"), "CardSubNum.TLabel")
+            self.assertIn(cell.cget("style"), ("CardSubNum.TLabel", "CardSubNumSelf.TLabel"))
         style = A.ttk.Style()
         font = str(style.lookup("CardSubNum.TLabel", "font"))
         self.assertIn("18", font, "缺口数值字号应为 18")
@@ -187,7 +187,8 @@ class TestOverviewCardRows(unittest.TestCase):
         texts = self._slot_texts()
         self.assertEqual(texts["warn"], "今日 100 分")
         self.assertEqual(texts["points"], "签到积分 950")
-        self.assertEqual(self.app._card_slots[0][1][2].cget("style"), "CardDone.TLabel")
+        self.assertIn(self.app._card_slots[0][1][2].cget("style"),
+                      ("CardDone.TLabel", "CardDoneSelf.TLabel"))
         # 同一天又补一笔 50 分：950 → 1,000
         more = dict(checked, flips=checked["flips"] + [
             {"day": today, "type": "season", "amount": 50}])

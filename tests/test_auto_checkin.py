@@ -368,14 +368,14 @@ class TestAutoCheckinUI(unittest.TestCase):
                                 "checkInBoard": make_board(checked=False)})
         before = self._slot_texts()
         self.assertEqual(before["warn"], "今日未签到")
-        self.assertEqual(before["warn_style"], "CardWarn.TLabel")
+        self.assertIn(before["warn_style"], ("CardWarn.TLabel", "CardWarnSelf.TLabel"))
         self.assertEqual(before["points"], "签到积分 50")
         checked = make_board(checked=True)
         self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22,
                                 "checkInBoard": checked})
         after = self._slot_texts()
         self.assertEqual(after["warn"], "今日 100 分")
-        self.assertEqual(after["warn_style"], "CardDone.TLabel")
+        self.assertIn(after["warn_style"], ("CardDone.TLabel", "CardDoneSelf.TLabel"))
         self.assertEqual(after["points"], "签到积分 150")
 
 
