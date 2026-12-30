@@ -195,6 +195,10 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
         # 库里没记过（首次运行 / 删库）才回落到 config.json 的 autoRefresh 默认值。
         auto_on = self._load_auto_refresh_pref()
         self.auto_var = tk.IntVar(value=1 if auto_on else 0)
+        # 自动签到默认开启；与自动刷新一样以本地库里用户上次的选择为准。
+        checkin_on = self._load_auto_checkin_pref()
+        self.auto_checkin_var = tk.IntVar(value=1 if checkin_on else 0)
+        self._checkin_due = False
         self.ctrl = RefreshController(
             after=self.root.after,
             after_cancel=self.root.after_cancel,

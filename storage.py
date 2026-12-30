@@ -13,7 +13,13 @@ import os
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
-from dota_stats.domain import party_of, task_bonus
+from dota_stats.domain import (
+    checkin_flip_for_day,
+    checkin_reward,
+    checkin_summary,
+    party_of,
+    task_bonus,
+)
 
 DB_FILE_NAME = "matches.db"
 
@@ -54,6 +60,23 @@ CREATE TABLE IF NOT EXISTS api_snapshots (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (user_id, kind)
 );
+-- 每日签到记录：按 (user_id, day) 唯一，day 为 UTC 日期（与签到板 day 同口径，
+-- 签到板 00:00 UTC 重置）。用来避免重复签到，并留存是否签到 / 奖励 / 签到时间。
+CREATE TABLE IF NOT EXISTS checkin_log (
+    user_id       TEXT    NOT NULL,
+    day           TEXT    NOT NULL,
+    period        TEXT    NOT NULL DEFAULT '',
+    checked       INTEGER NOT NULL DEFAULT 0,
+    reward_type   TEXT    NOT NULL DEFAULT '',
+    reward_amount INTEGER NOT NULL DEFAULT 0,
+    reward_text   TEXT    NOT NULL DEFAULT '',
+    points        INTEGER NOT NULL DEFAULT 0,
+    total_points  INTEGER NOT NULL DEFAULT 0,
+    source        TEXT    NOT NULL DEFAULT '',
+    checked_at    TEXT    NOT NULL DEFAULT '',
+    raw_json      TEXT    NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_checkin_user_day ON checkin_log(user_id, day);
 """
 
 
@@ -510,6 +533,187 @@ def load_snapshot(db_path, user_id, kind):
             (str(user_id), kind),
         ).fetchone()
     return row[0] if row else None
+
+
+# ================= 每日签到记录（checkin_log） =================
+def utc_today(now=None):
+    """签到日口径：签到板按 00:00 UTC 重置，day 就是 UTC 日期 YYYY-MM-DD。"""
+    dt = now or datetime.now(timezone.utc)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _local_stamp(now=None):
+    """本地时间戳（签到时间用本地时间，方便直接看）。"""
+    dt = now or datetime.now()
+    if dt.tzinfo is not None:
+        dt = dt.astimezone()
+    return dt.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _checkin_dict(row):
+    if row is None:
+        return None
+    d = dict(row)
+    d["checked"] = bool(int(d.get("checked") or 0))
+    return d
+
+
+def get_checkin(db_path, user_id, day):
+    """读某人某天（UTC 日期）的签到记录；不存在返回 None。"""
+    with connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM checkin_log WHERE user_id=? AND day=?",
+            (str(user_id), str(day)),
+        ).fetchone()
+    return _checkin_dict(row)
+
+
+def is_checked_in(db_path, user_id, day):
+    """本地库是否已记录该日签到成功（避免重复签到的第一道闸）。"""
+    row = get_checkin(db_path, user_id, day)
+    return bool(row and row.get("checked"))
+
+
+def list_checkins(db_path, user_id, limit=None):
+    """按日期倒序取签到记录（排查 / 测试 / 回顾用）。"""
+    sql = "SELECT * FROM checkin_log WHERE user_id=? ORDER BY day DESC"
+    args = [str(user_id)]
+    if limit:
+        sql += " LIMIT ?"
+        args.append(int(limit))
+    with connect(db_path) as conn:
+        rows = conn.execute(sql, args).fetchall()
+    return [_checkin_dict(r) for r in rows]
+
+
+def sync_checkin_board(db_path, user_id, board, today=None, now=None, source="sync"):
+    """把签到板快照写入 checkin_log，返回今天那行记录（无签到板返回 None）。
+
+    - 板上翻过的每一格都按 checked=1 入库（期号、奖励类型/数量/文案、积分、
+      签到板累计积分）；今天（UTC）没翻则写 checked=0，供跨轮去重；
+    - 已有 checked=1 的记录不会被「今日未签到」的旧快照降级回 0；
+    - 只有首次从 0→1 才写签到时间与来源（自动签到传 source="auto"），
+      后续每轮同步不会覆盖真实签到时间。
+    """
+    if not isinstance(board, dict):
+        return None
+    today = str(today or utc_today())
+    period = str(board.get("period") or "")
+    stamp = _local_stamp(now)
+    total, _ = checkin_summary(board)
+    total = int(total or 0)
+    flips = [f for f in (board.get("flips") or [])
+             if isinstance(f, dict) and f.get("day")]
+    with connect(db_path) as conn:
+        existing = {
+            r["day"]: dict(r)
+            for r in conn.execute(
+                "SELECT * FROM checkin_log WHERE user_id=?", (str(user_id),)
+            ).fetchall()
+        }
+
+        def put(day, checked, flip=None, is_today=False, src=None):
+            day = str(day)
+            old = existing.get(day) or {}
+            was_checked = int(old.get("checked") or 0) == 1
+            now_checked = bool(checked)
+            if now_checked:
+                if flip is not None:
+                    rtype, ramt, rtext, pts = checkin_reward(flip)
+                else:
+                    rtype = old.get("reward_type", "")
+                    ramt = old.get("reward_amount", 0)
+                    rtext = old.get("reward_text", "")
+                    pts = old.get("points", 0)
+                checked_at = old.get("checked_at", "") or ""
+                row_src = old.get("source", "") or ""
+                if not was_checked:
+                    row_src = src or source
+                    checked_at = stamp if is_today else ""
+                elif is_today and not checked_at:
+                    checked_at = stamp
+                raw = (json.dumps(flip, ensure_ascii=False, separators=(",", ":"))
+                       if flip is not None else (old.get("raw_json") or "{}"))
+            else:
+                if was_checked:
+                    return  # 已签到不降级
+                rtype, ramt, rtext, pts = "", 0, "", 0
+                checked_at = old.get("checked_at", "") or ""
+                row_src = old.get("source", "") or ""
+                raw = old.get("raw_json") or "{}"
+            conn.execute(
+                "INSERT INTO checkin_log(user_id, day, period, checked, "
+                "reward_type, reward_amount, reward_text, points, total_points, "
+                "source, checked_at, raw_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(user_id, day) DO UPDATE SET period=excluded.period, "
+                "checked=excluded.checked, reward_type=excluded.reward_type, "
+                "reward_amount=excluded.reward_amount, reward_text=excluded.reward_text, "
+                "points=excluded.points, total_points=excluded.total_points, "
+                "source=excluded.source, checked_at=excluded.checked_at, "
+                "raw_json=excluded.raw_json",
+                (str(user_id), day, period, 1 if now_checked else 0,
+                 rtype or "", int(ramt or 0), rtext or "", int(pts or 0),
+                 total, row_src, checked_at, raw),
+            )
+            existing[day] = {
+                "checked": 1 if now_checked else 0,
+                "reward_type": rtype or "",
+                "reward_amount": int(ramt or 0),
+                "reward_text": rtext or "",
+                "points": int(pts or 0),
+                "source": row_src,
+                "checked_at": checked_at,
+                "raw_json": raw,
+            }
+
+        for flip in flips:
+            day = str(flip.get("day"))
+            put(day, True, flip, is_today=(day == today),
+                src=source if day == today else "sync")
+
+        if board.get("checkedToday"):
+            flip = checkin_flip_for_day(board, today)
+            if flip is None and flips:
+                flip = max(flips, key=lambda f: str(f.get("day")))
+            put(today, True, flip, is_today=True)
+        elif today not in existing:
+            put(today, False)
+
+        row = conn.execute(
+            "SELECT * FROM checkin_log WHERE user_id=? AND day=?",
+            (str(user_id), today),
+        ).fetchone()
+    return _checkin_dict(row)
+
+
+def mark_checkin(db_path, user_id, day, period="", source="auto", checked_at=None):
+    """签到成功但暂时拿不到签到板明细时：先记一条已签到，防止重复签到。
+
+    下一轮 info 快照同步会补全奖励与累计积分，且保留这里的签到时间/来源。
+    """
+    stamp = checked_at or _local_stamp()
+    with connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM checkin_log WHERE user_id=? AND day=?",
+            (str(user_id), str(day)),
+        ).fetchone()
+        if row is not None and int(row["checked"] or 0) == 1:
+            return _checkin_dict(row)
+        conn.execute(
+            "INSERT INTO checkin_log(user_id, day, period, checked, source, checked_at) "
+            "VALUES (?,?,?,1,?,?) ON CONFLICT(user_id, day) DO UPDATE SET "
+            "checked=1, period=CASE WHEN excluded.period!='' THEN excluded.period "
+            "ELSE checkin_log.period END, source=excluded.source, "
+            "checked_at=excluded.checked_at",
+            (str(user_id), str(day), str(period or ""), str(source), stamp),
+        )
+        row = conn.execute(
+            "SELECT * FROM checkin_log WHERE user_id=? AND day=?",
+            (str(user_id), str(day)),
+        ).fetchone()
+    return _checkin_dict(row)
 
 
 def indexes(db_path):

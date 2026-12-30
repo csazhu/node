@@ -20,6 +20,8 @@ TOKEN_URL = f"https://securetoken.googleapis.com/v1/token?key={FIREBASE_API_KEY}
 AUTO_REFRESH_INTERVAL_MS = 5000
 # 自动刷新开关状态存进本地库的 sync_meta：用户勾/取消时即时落盘，重启 exe 沿用上次选择。
 PREF_AUTO_REFRESH = "pref_auto_refresh"
+# 自动签到开关状态同样存进 sync_meta：默认开启（库里无记录时用 config.autoCheckin，缺省 1）。
+PREF_AUTO_CHECKIN = "pref_auto_checkin"
 # 每个接口各起独立线程，取到成功数据即止；失败最多尝试 5 次，每次失败后间隔 0.5 秒。
 # config.json 可用 fetchMaxAttempts / fetchRetryIntervalMs（毫秒）覆盖。
 FETCH_MAX_ATTEMPTS = 5
@@ -35,7 +37,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.3.5"
+APP_VERSION = "1.3.6"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -60,6 +62,12 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.3.6", "date": "2026-12-30", "items": [
+        "新增自动签到：顶栏新增「自动签到」勾选（默认开启），今天还没签到就自动去签到，已签到则不会重复签",
+        "每日签到记录写入本地 SQLite 库 checkin_log：是否签到、拿到什么奖励、签到时间、签到板累计积分等，重启后不重复签",
+        "签到成功后界面上的「签到积分」「今日 N 分」立即刷新；自动签到按已导入的每位成员分别执行",
+        "取消勾选「自动签到」后只同步签到状态、不再自动签；重新勾上会立刻检查并补签",
+    ]},
     {"version": "1.3.5", "date": "2026-12-29", "items": [
         "签到满 28 天后不再提示「今日未签到」，改为不显眼的灰字「签到已满」",
         "点「刷新」按钮，按钮下方给出小字反馈：「刷新中…」→「刷新完成 HH:MM」或「刷新失败」，3 秒后自动消失",

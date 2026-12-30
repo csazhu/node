@@ -223,6 +223,23 @@ class UIBuildMixin:
             font=(FONT_UI, 9),
         )
         self.auto_chk.pack(side="left")
+        # 自动签到开关：默认勾选（开启），取消后只记录签到状态、不再自动签到；
+        # 勾选/取消即时写库，重启沿用上次选择。
+        self.auto_checkin_chk = tk.Checkbutton(
+            auto_row,
+            text="自动签到",
+            variable=self.auto_checkin_var,
+            command=self._on_auto_checkin_toggle,
+            bg=BG,
+            fg=MUTED,
+            selectcolor=ACCENT_SOFT,
+            activebackground=BG,
+            activeforeground=ACCENT,
+            bd=0,
+            highlightthickness=0,
+            font=(FONT_UI, 9),
+        )
+        self.auto_checkin_chk.pack(side="left", padx=(S2, 0))
         _divider(self.root)  # 应用头与内容之间的通栏细线
 
         # 概览指标：多人横排矩阵（一人一行），排名 / 勇士 / 会员 / 总场次 / 胜率

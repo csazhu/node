@@ -7,13 +7,13 @@ import storage
 from datetime import datetime
 from .config import (
     FETCH_MAX_ATTEMPTS, FETCH_NOTICE_MS, FETCH_RETRY_INTERVAL_S, FETCH_SPIN_MS,
-    PREF_AUTO_REFRESH,
+    PREF_AUTO_CHECKIN, PREF_AUTO_REFRESH,
 )
 from .domain import (
     checkin_full, checkin_summary, checkin_today_gain, member_expire_text,
     pending_point_text, total_level,
 )
-from .network import FetchCancelled, fetch_with_retry
+from .network import AlreadyCheckedIn, FetchCancelled, fetch_with_retry
 
 
 class UIFetchMixin:
@@ -55,6 +55,147 @@ class UIFetchMixin:
         on = bool(self.auto_var.get())
         self.ctrl.set_enabled(on)
         self._save_auto_refresh_pref(on)
+
+    # ================= 自动签到开关与执行 =================
+    _NOTICE_SENTINEL = object()
+
+    def _load_auto_checkin_pref(self):
+        """自动签到默认开启；库里保存过开关就沿用，库不可读/无记录回落 config。"""
+        raw = self.cfg.get("autoCheckin", 1)
+        try:
+            fallback = bool(int(raw))
+        except (TypeError, ValueError):
+            fallback = True
+        try:
+            saved = storage.get_meta(self.db_path, PREF_AUTO_CHECKIN, None)
+        except Exception:
+            return fallback
+        if saved in ("0", "1"):
+            return saved == "1"
+        return fallback
+
+    def _save_auto_checkin_pref(self, enabled):
+        try:
+            storage.set_meta(self.db_path, PREF_AUTO_CHECKIN, "1" if enabled else "0")
+        except Exception:
+            pass
+
+    def _auto_checkin_enabled(self):
+        """当前自动签到开关（读本地库，子线程与主线程都能安全调用）。"""
+        return self._load_auto_checkin_pref()
+
+    def _on_auto_checkin_toggle(self):
+        """勾选/取消自动签到：即时落盘；重新勾上立刻取一轮，未签到就会补签。"""
+        if self._closed:
+            return
+        on = bool(self.auto_checkin_var.get())
+        self._save_auto_checkin_pref(on)
+        if not on:
+            return
+        if self._fetch_busy:
+            self._checkin_due = True
+        else:
+            self._begin_fetch()
+
+    def _auto_checkin_worker(self, uid, fetcher, info, cancel, max_attempts, retry_s):
+        """取数子线程内执行：签到板同步入库，未签到且开启自动签到时去签到。
+
+        返回 (最新 info, 是否有更新后的 info 需要覆盖快照)。只访问 SQLite 与
+        网络，不碰任何 Tk 控件（R009）。去重两道闸：本地库已记录今天签到、
+        或服务端签到板 checkedToday=true，都不再发签到请求。
+        """
+        if not isinstance(info, dict):
+            return info, False
+        today = storage.utc_today()
+        board = info.get("checkInBoard")
+        try:
+            storage.sync_checkin_board(self.db_path, uid, board, today)
+        except Exception:
+            pass
+        if cancel.is_set() or self._closed:
+            return info, False
+        try:
+            if storage.is_checked_in(self.db_path, uid, today):
+                return info, False
+        except Exception:
+            pass
+        if not isinstance(board, dict) or board.get("checkedToday"):
+            return info, False
+        if checkin_full(board):
+            return info, False        # 本期 28 天已翻满，不用再签
+        if not self._auto_checkin_enabled():
+            return info, False
+        if cancel.is_set() or self._closed:
+            return info, False
+
+        def attempt():
+            try:
+                return fetcher.fetch_checkin()
+            except AlreadyCheckedIn:
+                return self._NOTICE_SENTINEL
+
+        try:
+            resp, err = fetch_with_retry(attempt, cancel, max_attempts, retry_s)
+        except FetchCancelled:
+            return info, False
+        if err or resp is None:
+            return info, False         # 签到失败：保持未签到，下一轮自动重试
+
+        if resp is self._NOTICE_SENTINEL:
+            # 409：别处已经签过，回查一次签到板补全状态与奖励
+            try:
+                fetched, err2 = fetch_with_retry(
+                    fetcher.fetch_info, cancel, max_attempts, retry_s)
+            except FetchCancelled:
+                return info, False
+            if err2 or not isinstance(fetched, dict):
+                return info, False
+            try:
+                storage.sync_checkin_board(
+                    self.db_path, uid, fetched.get("checkInBoard"), today)
+            except Exception:
+                pass
+            return fetched, True
+
+        new_info = None
+        resp_has_board = (
+            isinstance(resp, dict) and isinstance(resp.get("checkInBoard"), dict))
+        if resp_has_board and "seasonLevel" in resp:
+            new_info = resp  # 完整 info 响应
+        else:
+            # 响应不是完整 info（缺签到板或资料字段）：回查一次 info 拿最新签到文字
+            try:
+                fetched, err2 = fetch_with_retry(
+                    fetcher.fetch_info, cancel, max_attempts, retry_s)
+            except FetchCancelled:
+                return info, False
+            if not err2 and isinstance(fetched, dict):
+                new_info = fetched
+        if new_info is None and resp_has_board:
+            # 回查失败时只把新签到板并进旧 info，别把其它资料字段冲掉
+            merged = dict(info)
+            merged["checkInBoard"] = resp["checkInBoard"]
+            new_info = merged
+        if new_info is not None:
+            try:
+                storage.sync_checkin_board(
+                    self.db_path, uid, new_info.get("checkInBoard"), today,
+                    source="auto")
+                if not storage.is_checked_in(self.db_path, uid, today):
+                    storage.mark_checkin(
+                        self.db_path, uid, today, source="auto",
+                        period=str(board.get("period") or ""))
+            except Exception:
+                pass
+            return new_info, True
+        # 签到成功但拿不到最新签到板：先记已签到防重复，下一轮刷新补奖励明细
+        try:
+            storage.mark_checkin(
+                self.db_path, uid, today, source="auto",
+                period=str(board.get("period") or ""))
+        except Exception:
+            pass
+        return info, False
 
     # ---------- 刷新中特效：只在手动刷新的那组线程在途时显示 ----------
     _SPIN_FRAMES = ("◐", "◓", "◑", "◒")
@@ -178,7 +319,7 @@ class UIFetchMixin:
         threads = []
         self._round_threads = threads
 
-        def worker(k, f, lab, uid):
+        def worker(k, f, lab, uid, fetcher):
             """单接口线程：重试到成功或次数用尽；组结束/被抢占即 return，线程随之关闭。
 
             所有接口（排行榜 / 会员赛季资料 / 近期战绩）都在此线程里异步写入 SQLite，
@@ -202,6 +343,21 @@ class UIFetchMixin:
                             self.db_path, uid, k,
                             json.dumps(res, ensure_ascii=False, separators=(",", ":")),
                         )
+                        if k == "info":
+                            # 自动签到：签到板同步入库；未签到且开启自动签到就
+                            # 去签到，拿到新签到板后覆盖快照并置 changed，让主线程
+                            # 立即重绘界面上的签到积分 / 今日签到文字。
+                            try:
+                                after, posted = self._auto_checkin_worker(
+                                    uid, fetcher, res, cancel, max_attempts, retry_s)
+                            except Exception:
+                                after, posted = res, False
+                            if posted and isinstance(after, dict):
+                                changed = storage.save_snapshot(
+                                    self.db_path, uid, k,
+                                    json.dumps(after, ensure_ascii=False,
+                                               separators=(",", ":")),
+                                ) or changed
                         res = {"__db_written__": True, "changed": changed}
                     elif k == "recent":
                         # 近期战绩：写库后只回新增条数，大对象留库里不回主线程
@@ -226,7 +382,8 @@ class UIFetchMixin:
             fetcher = self.fetchers.get(uid, self.fetcher)
             for key, fn_name, label in specs:
                 t = threading.Thread(
-                    target=worker, args=(key, getattr(fetcher, fn_name), label, uid),
+                    target=worker,
+                    args=(key, getattr(fetcher, fn_name), label, uid, fetcher),
                     daemon=True, name=f"fetch-{key}-{uid}-{seq}",
                 )
                 threads.append(t)
@@ -502,6 +659,9 @@ class UIFetchMixin:
             self._rendered_once = True
             if not self._closed:
                 self.ctrl.finished()  # 勾上自动刷新才会安排 5 秒后的下一轮
+                if self._checkin_due and not self._fetch_busy:
+                    self._checkin_due = False
+                    self._begin_fetch()  # 刚勾上自动签到但上一轮已在途：补一轮
 
     def _settle_manual_notice(self, r):
         """手动轮收尾的结果小字：全部接口成功→「刷新完成 HH:MM」，有失败→「刷新失败」。"""

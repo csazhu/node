@@ -1,8 +1,18 @@
 {
-  "version": "1.3.5",
+  "version": "1.3.6",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.3.6",
+      "date": "2026-12-30",
+      "items": [
+        "新增自动签到：顶栏新增「自动签到」勾选（默认开启），今天还没签到就自动去签到，已签到则不会重复签",
+        "每日签到记录写入本地 SQLite 库 checkin_log：是否签到、拿到什么奖励、签到时间、签到板累计积分等，重启后不重复签",
+        "签到成功后界面上的「签到积分」「今日 N 分」立即刷新；自动签到按已导入的每位成员分别执行",
+        "取消勾选「自动签到」后只同步签到状态、不再自动签；重新勾上会立刻检查并补签"
+      ]
+    },
     {
       "version": "1.3.5",
       "date": "2026-12-29",

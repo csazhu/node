@@ -380,3 +380,40 @@ def checkin_today_gain(board, today=None):
     if not label:
         return None, False
     return label.format(n=prize.get("amount") or 1), False
+
+
+def checkin_flip_for_day(board, day):
+    """签到板上指定日期（YYYY-MM-DD）的格子；没有返回 None。"""
+    if not isinstance(board, dict):
+        return None
+    for flip in reversed(board.get("flips") or []):
+        if isinstance(flip, dict) and str(flip.get("day")) == str(day):
+            return flip
+    return None
+
+
+def checkin_reward(flip):
+    """签到板一格 → (奖励类型, 数量, 文案, 计入签到积分)。
+
+    积分格（season / member）按 amount 计分并显示「N 分」；道具格
+    （prize，如 memberDays / resetVoucher）不计入积分，显示「会员 N 天」
+    「重置券 N 张」。空/非法格返回 ("", 0, "", 0)。
+    """
+    if not isinstance(flip, dict):
+        return "", 0, "", 0
+    ftype = flip.get("type")
+    if ftype in CHECKIN_POINT_TYPES:
+        try:
+            amount = int(flip.get("amount") or 0)
+        except (TypeError, ValueError):
+            amount = 0
+        return str(ftype), amount, f"{amount:,} 分", amount
+    prize = flip.get("prize") if isinstance(flip.get("prize"), dict) else {}
+    ptype = str(prize.get("type") or ftype or "")
+    try:
+        amount = int(prize.get("amount") or flip.get("amount") or 0)
+    except (TypeError, ValueError):
+        amount = 0
+    label = CHECKIN_PRIZE_TEXT.get(ptype)
+    text = label.format(n=amount or 1) if label else ptype
+    return ptype, amount, text, 0

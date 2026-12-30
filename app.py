@@ -46,6 +46,7 @@ from dota_stats.config import (
     FETCH_RETRY_INTERVAL_S,
     FETCH_SPIN_MS,
     FIREBASE_API_KEY,
+    PREF_AUTO_CHECKIN,
     PREF_AUTO_REFRESH,
     TOKEN_CACHE_TTL,
     TOKEN_TIMEOUT,
@@ -78,6 +79,7 @@ from dota_stats.domain import (
     task_bonus,
 )
 from dota_stats.network import (
+    AlreadyCheckedIn,
     DataFetcher,
     FetchCancelled,
     RefreshController,

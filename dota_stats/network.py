@@ -3,6 +3,7 @@
 import json
 import os
 import time
+import urllib.error
 import urllib.request
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -171,6 +172,12 @@ def refresh_id_token(refresh_token, timeout=TOKEN_TIMEOUT):
 
 def api_get(token, url, timeout=API_TIMEOUT):
     return http_json(url, headers={"Authorization": f"Bearer {token}"}, timeout=timeout)
+
+
+class AlreadyCheckedIn(Exception):
+    """签到接口返回 409：今天已经签过到（无需重复签到）。"""
+
+
 class DataFetcher:
     def __init__(self, cfg, heroes):
         self.cfg = cfg
@@ -213,6 +220,25 @@ class DataFetcher:
             API_BASE + f"/api/player/{self.cfg['userId']}/info?include=member,property,checkInBoard",
             timeout=self.api_timeout,
         )
+
+    def fetch_checkin(self):
+        """周年庆签到板每日签到：POST /api/player/{uid}/check-in-board。
+
+        成功返回最新 info（含 checkInBoard，checkedToday=true；用于刷新界面
+        签到文字）；服务端返回 409 表示今天已签到，转成 AlreadyCheckedIn 不重试。
+        """
+        token = self._get_token()
+        url = API_BASE + f"/api/player/{self.cfg['userId']}/check-in-board"
+        try:
+            return http_json(
+                url, method="POST",
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=self.api_timeout,
+            )
+        except urllib.error.HTTPError as e:
+            if e.code == 409:
+                raise AlreadyCheckedIn() from e
+            raise
 
     def for_identity(self, identity):
         """派生某个已导入身份的取数器：各自持有 token 缓存，不共享凭证。"""
