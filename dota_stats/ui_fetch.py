@@ -98,11 +98,24 @@ class UIFetchMixin:
             self._begin_fetch()
 
     def _sync_member_checkin_record(self, uid, info, today=None):
-        """把 info.checkIn.memberPoint 同步进本地会员签到表（只写库，不发请求）。"""
+        """把 info.checkIn.memberPoint 同步进本地会员签到表（只写库，不发请求）。
+
+        返回本次是否新增/改变了领取状态（供取数线程决定要不要触发一次重绘）。
+        """
+        day = today or storage.utc_today()
         try:
-            storage.sync_member_checkin(self.db_path, uid, info, today)
+            before = storage.get_member_checkin(self.db_path, uid, day)
+            after = storage.sync_member_checkin(self.db_path, uid, info, day)
         except Exception:
-            pass
+            return False
+        if after is None or not after.get("claimed"):
+            return False        # 仅记录待领状态，不改变界面展示，无需触发重绘
+        if before is None or not before.get("claimed"):
+            return True
+        return any(
+            before.get(k) != after.get(k)
+            for k in ("daily_point", "catchup_days", "catchup_point", "total_point")
+        )
 
     def _auto_checkin_worker(self, uid, fetcher, info, cancel, max_attempts, retry_s):
         """取数子线程内执行：签到板同步入库；只对自己的账号自动签到/领会员积分。
@@ -127,14 +140,14 @@ class UIFetchMixin:
         if cancel.is_set() or self._closed:
             return info, False
         # 自己的会员签到状态先入库（已领过时后续不会再请求会员签到接口）
-        self._sync_member_checkin_record(uid, info, today)
+        member_state_changed = self._sync_member_checkin_record(uid, info, today)
         cur, changed = self._anniversary_checkin_worker(
             uid, fetcher, info, today, cancel, max_attempts, retry_s)
         if cancel.is_set() or self._closed:
-            return cur, changed
+            return cur, bool(changed or member_state_changed)
         cur, member_posted = self._member_checkin_worker(
             uid, fetcher, cur, today, cancel, max_attempts, retry_s)
-        return cur, bool(changed or member_posted)
+        return cur, bool(changed or member_posted or member_state_changed)
 
     def _anniversary_checkin_worker(self, uid, fetcher, info, today, cancel,
                                     max_attempts, retry_s):
@@ -459,11 +472,14 @@ class UIFetchMixin:
                             except Exception:
                                 after, posted = res, False
                             if posted and isinstance(after, dict):
-                                changed = storage.save_snapshot(
+                                storage.save_snapshot(
                                     self.db_path, uid, k,
                                     json.dumps(after, ensure_ascii=False,
                                                separators=(",", ":")),
-                                ) or changed
+                                )
+                                # 自动签到/会员领取已落地：即使快照未变也要重绘，
+                                # 让界面的签到文字/今日100分立即更新（R076）
+                                changed = True
                         res = {"__db_written__": True, "changed": changed}
                     elif k == "recent":
                         # 近期战绩：写库后只回新增条数，大对象留库里不回主线程
@@ -652,6 +668,10 @@ class UIFetchMixin:
             fields["memberTodayPoint"] = (
                 int(rec.get("daily_point") or 0) if rec.get("claimed") else 0
             )
+        else:
+            # 本地库今日无记录就不显示：避免跨日后仍用昨天的旧快照误显示已领
+            fields["memberClaimedToday"] = False
+            fields["memberTodayPoint"] = 0
         return fields
 
     def _on_data_info(self, payload, uid=None):

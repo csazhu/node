@@ -279,7 +279,7 @@ class TestMemberCheckinWorker(unittest.TestCase):
         info = member_info(daily=0)
         f = FakeMemberFetcher(member_resp=MEMBER_RESP)
         after, posted = self._run(f, info)
-        self.assertIs(posted, False)
+        self.assertIs(posted, True, "本地会员领取记录新增，要触发一次界面刷新")
         self.assertEqual(f.calls, [], "服务端显示今日已领就不请求接口")
         row = S.get_member_checkin(self.db, SELF_UID, utc_day())
         self.assertIs(row["claimed"], True)
@@ -409,6 +409,14 @@ class TestMemberCheckinCard(unittest.TestCase):
         self.app._on_data_info(info, "u2")
         self.assertEqual(self._reward(row=1).cget("text").strip(), "")
         self.assertEqual(self._reward(row=0).cget("text").strip(), "")
+
+    def test_stale_claimed_snapshot_hidden_when_today_not_in_db(self):
+        """跨日后旧快照仍写着昨天已领：本地库今天无记录就不显示今日100分。"""
+        info = member_info(daily=0)
+        self.app._on_data_info(info)
+        self.assertEqual(self._reward().cget("text").strip(), "")
+        self.assertIs(
+            self.app.profiles[SELF_UID].get("memberClaimedToday"), False)
 
 
 if __name__ == "__main__":
