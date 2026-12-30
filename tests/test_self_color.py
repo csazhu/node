@@ -1,6 +1,6 @@
-"""自己的账号所在整行用低饱和暖墨底区分，字体颜色保持不变（R077）。
+"""自己的账号在下方统计/战绩表用整行高亮蓝底区分，顶部概览矩阵不改背景色（R077）。
 
-覆盖三处：概览矩阵、每日/每月统计、近期/最佳战绩 Treeview（共用 _fill_tree）。
+覆盖三处：概览矩阵保持普通底色、每日/每月统计、近期/最佳战绩 Treeview（共用 _fill_tree）。
 """
 import os
 import shutil
@@ -42,18 +42,17 @@ class TestSelfRowBackground(unittest.TestCase):
         self.app._on_close()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def test_overview_self_row_uses_tinted_background_and_same_font_color(self):
+    def test_overview_rows_use_plain_background_without_self_highlight(self):
         self.app._render_cards(force=True)
         style = A.ttk.Style(self.root)
         own = self.app._card_slots[0][0][0]
         other = self.app._card_slots[1][0][0]
-        self.assertEqual(str(own.master.master.cget("bg")), theme.SELF_ROW_BG)
+        self.assertEqual(str(own.master.master.cget("bg")), theme.PANEL)
         self.assertEqual(str(other.master.master.cget("bg")), theme.PANEL)
-        self.assertEqual(own.cget("style"), "SoftResultSelf.TLabel")
+        self.assertEqual(own.cget("style"), "SoftResult.TLabel")
         self.assertEqual(other.cget("style"), "SoftResult.TLabel")
-        self.assertEqual(str(style.lookup("SoftResultSelf.TLabel", "foreground")), theme.TEXT)
         self.assertEqual(str(style.lookup("SoftResult.TLabel", "foreground")), theme.TEXT)
-        self.assertEqual(str(style.lookup("SoftResultSelf.TLabel", "background")), theme.SELF_ROW_BG)
+        self.assertEqual(str(style.lookup("SoftResult.TLabel", "background")), theme.PANEL)
         self.assertTrue(own.cget("text").startswith("猪猪"))
         self.assertEqual(other.cget("text"), "归海碧空")
 

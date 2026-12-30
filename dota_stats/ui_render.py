@@ -209,7 +209,7 @@ class UIRenderMixin:
         if tree is not None:
             tree.tag_configure("odd", background=PANEL, foreground=TEXT)
             tree.tag_configure("even", background=PANEL_SOFT, foreground=TEXT)
-            # 自己账号行：整行暖墨底（两档斑马纹），字体颜色不变（R077）
+            # 自己账号行：整行高亮蓝底（两档斑马纹），字体颜色不变（R077）
             tree.tag_configure("self_odd", background=SELF_ROW_BG, foreground=TEXT)
             tree.tag_configure("self_even", background=SELF_ROW_BG_ALT, foreground=TEXT)
 
@@ -483,7 +483,6 @@ class UIRenderMixin:
                 break
             p = self.profiles.get(person["uid"], {})
             cells = self._card_slots[i]
-            suf = "Self" if person["is_self"] else ""
             # 0 成员 + 个人等级（勇士 + 会员）+ 主行右侧未加点黄字提示
             cells[0][0].config(text=person["name"] + ("（自己）" if person["is_self"] else ""))
             total = p.get("totalLevel")
@@ -494,20 +493,20 @@ class UIRenderMixin:
             pts = p.get("checkinPoints")
             if pts is None:
                 cells[1][1].config(text=EMPTY)
-                cells[1][2].config(text="", style=f"CardWarn{suf}.TLabel")
+                cells[1][2].config(text="", style="CardWarn.TLabel")
             else:
                 cells[1][1].config(text=f"签到积分 {pts:,}")
                 if p.get("checkinToday") is False:
                     # 本期已翻满 28 天：不是待办，改灰字「签到已满」不抢眼
                     if p.get("checkinFull"):
-                        cells[1][2].config(text="签到已满", style=f"CardIdle{suf}.TLabel")
+                        cells[1][2].config(text="签到已满", style="CardIdle.TLabel")
                     else:
-                        cells[1][2].config(text="今日未签到", style=f"CardWarn{suf}.TLabel")
+                        cells[1][2].config(text="今日未签到", style="CardWarn.TLabel")
                 else:
                     today = p.get("checkinTodayText")
                     cells[1][2].config(
                         text=f"今日 {today}" if today else "",
-                        style=f"CardDone{suf}.TLabel",
+                        style="CardDone.TLabel",
                     )
             # 2 勇士等级 + 距下一级（缺口数值单独放大强调）+ 右侧上下两行获得积分
             uid = person["uid"]
@@ -560,14 +559,14 @@ class UIRenderMixin:
                 )
                 cells[3][4].config(
                     text=member_reward or EMPTY,
-                    style=f"CardDone{suf}.TLabel",
+                    style="CardDone.TLabel",
                 )
             else:
                 cells[3][0].config(text="— 级")
                 cells[3][1].config(text=EMPTY)
                 cells[3][2].config(text="")
                 cells[3][3].config(text=expire_text)
-                cells[3][4].config(text=EMPTY, style=f"CardDone{suf}.TLabel")
+                cells[3][4].config(text=EMPTY, style="CardDone.TLabel")
             # 4 总场次 / 5 胜率
             count = p.get("matchCount")
             cells[4][0].config(text=f"{count:,}" if count else "—")

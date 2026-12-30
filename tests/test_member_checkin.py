@@ -381,13 +381,13 @@ class TestMemberCheckinCard(unittest.TestCase):
         self.assertEqual(cells[1].cget("text"), "距 23 级还差")
         self.assertEqual(cells[2].cget("text"), "50")
         self.assertEqual(cells[4].cget("text"), "（今日100分）")
-        self.assertEqual(cells[4].cget("style"), "CardDoneSelf.TLabel")
+        self.assertEqual(cells[4].cget("style"), "CardDone.TLabel")
         style = A.ttk.Style(self.root)
         self.assertEqual(
-            str(style.lookup("CardDoneSelf.TLabel", "foreground")), theme.SUCCESS)
+            str(style.lookup("CardDone.TLabel", "foreground")), theme.SUCCESS)
         self.assertEqual(
-            str(style.lookup("CardDoneSelf.TLabel", "background")),
-            theme.SELF_ROW_BG, "自己的行仍保持整行暖墨底")
+            str(style.lookup("CardDone.TLabel", "background")),
+            theme.PANEL, "顶部概览矩阵不再高亮自己的行")
 
     def test_snapshot_changed_notice_refreshes_member_reward(self):
         info = member_info(daily=100, level=22, current=2000, next_point=2050)

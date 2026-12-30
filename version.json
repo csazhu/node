@@ -1,8 +1,16 @@
 {
-  "version": "1.3.9",
+  "version": "1.3.10",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.3.10",
+      "date": "2026-12-30",
+      "items": [
+        "自己的账号整行在下方每日/每月统计与近期/最佳战绩表中改为更明亮的高亮蓝底（#3a5392 / #3f5aa0），一眼可辨，字体颜色保持不变",
+        "顶部三人概览矩阵取消自己行的背景高亮，所有成员统一深色面板（保留「（自己）」文字标识）"
+      ]
+    },
     {
       "version": "1.3.9",
       "date": "2026-12-30",
