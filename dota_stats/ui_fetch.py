@@ -604,9 +604,12 @@ class UIFetchMixin:
                 (member_st["dailyPoint"] or MEMBER_DAILY_POINT)
                 if _member_claimed else 0
             )
+            _member_pending = bool(
+                member_st["active"] and member_st["dailyPoint"] > 0)
         else:
             _member_claimed = bool(info.get("memberClaimedToday"))
             _member_point = int(info.get("memberTodayPoint") or 0)
+            _member_pending = bool(info.get("memberCheckinPending"))
         return {
             "seasonLevel": season_level,
             "seasonNeed": (
@@ -633,6 +636,8 @@ class UIFetchMixin:
             # 会员每日积分签到：今日是否已领 + 今日奖励积分（自己的账号以本地库为准）
             "memberClaimedToday": _member_claimed,
             "memberTodayPoint": _member_point,
+            # 会员有效且今日未领：缺口后提示「会员未签到」
+            "memberCheckinPending": _member_pending,
             "matchCount": info.get("matchCount"),
             "winCount": info.get("winCount"),
             "memberPointTotal": info.get("memberPointTotal") or 0,
@@ -650,10 +655,12 @@ class UIFetchMixin:
         }
 
     def _apply_member_claim_fields(self, fields, uid):
-        """会员每日签到展示字段：只有自己的账号按本地库今日领取记录显示。
+        """会员每日签到展示字段：自己的账号按本地库今日领取记录为准。
 
-        其他成员不代领也不展示「今日100分」；自己的账号若本地库已有今日记录，
-        以库为准（claimed / daily_point），避免旧 info 快照把已领状态冲掉。
+        其他成员不代领也不展示「今日100分」，但保留接口给出的有效会员未领
+        状态（memberCheckinPending）用于提示「会员未签到」；自己的账号若本地
+        库已有今日记录，以库为准（claimed / daily_point），避免旧 info 快照
+        把已领状态冲掉。
         """
         if uid != getattr(self, "uid", None):
             fields["memberClaimedToday"] = False
@@ -664,12 +671,16 @@ class UIFetchMixin:
         except Exception:
             return fields
         if rec is not None:
-            fields["memberClaimedToday"] = bool(rec.get("claimed"))
+            claimed = bool(rec.get("claimed"))
+            fields["memberClaimedToday"] = claimed
             fields["memberTodayPoint"] = (
-                int(rec.get("daily_point") or 0) if rec.get("claimed") else 0
+                int(rec.get("daily_point") or 0) if claimed else 0
             )
+            if claimed:
+                fields["memberCheckinPending"] = False
         else:
-            # 本地库今日无记录就不显示：避免跨日后仍用昨天的旧快照误显示已领
+            # 本地库今日无记录就不显示「今日100分」：避免跨日后仍用昨天的旧快照
+            # 误显示已领；「未签到」仍可按本次接口的 dailyPoint 提示
             fields["memberClaimedToday"] = False
             fields["memberTodayPoint"] = 0
         return fields

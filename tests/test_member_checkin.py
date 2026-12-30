@@ -137,12 +137,16 @@ class TestMemberCheckinPure(unittest.TestCase):
         p = f.build_profile({}, member_info(daily=100))
         self.assertIs(p["memberClaimedToday"], False)
         self.assertEqual(p["memberTodayPoint"], 0)
+        self.assertIs(p["memberCheckinPending"], True)
         p2 = f.build_profile({}, member_info(daily=0, enable=True))
         self.assertIs(p2["memberClaimedToday"], True)
         self.assertEqual(p2["memberTodayPoint"], 100,
                          "已领且接口归零时按固定 100 分兜底展示")
-        p3 = f.build_profile({}, member_info(daily=0, enable=False))
+        self.assertIs(p2["memberCheckinPending"], False)
+        p3 = f.build_profile({}, member_info(daily=100, enable=False))
         self.assertIs(p3["memberClaimedToday"], False)
+        self.assertIs(p3["memberCheckinPending"], False,
+                      "会员未开通不提示会员未签到")
 
 
 class TestMemberCheckinStorage(unittest.TestCase):
@@ -371,7 +375,12 @@ class TestMemberCheckinCard(unittest.TestCase):
     def test_member_cell_shows_green_today_100_after_claim(self):
         info = member_info(daily=100, level=22, current=2000, next_point=2050)
         self.app._on_data_info(info)
-        self.assertEqual(self._reward().cget("text").strip(), "")
+        cells = self.app._card_slots[0][3]
+        self.assertEqual(cells[4].cget("text"), "会员未签到")
+        self.assertEqual(cells[4].cget("style"), "CardWarn.TLabel")
+        style = A.ttk.Style(self.root)
+        self.assertEqual(
+            str(style.lookup("CardWarn.TLabel", "foreground")), theme.ACCENT)
         # 自动领取成功落库后再推送最新资料，界面立即更新会员相关文字
         S.mark_member_claim(self.app.db_path, SELF_UID, utc_day(),
                             daily_point=100, source="auto")
@@ -382,7 +391,6 @@ class TestMemberCheckinCard(unittest.TestCase):
         self.assertEqual(cells[2].cget("text"), "50")
         self.assertEqual(cells[4].cget("text"), "（今日100分）")
         self.assertEqual(cells[4].cget("style"), "CardDone.TLabel")
-        style = A.ttk.Style(self.root)
         self.assertEqual(
             str(style.lookup("CardDone.TLabel", "foreground")), theme.SUCCESS)
         self.assertEqual(
@@ -394,7 +402,7 @@ class TestMemberCheckinCard(unittest.TestCase):
         S.save_snapshot(self.app.db_path, SELF_UID, "info",
                         json.dumps(info, ensure_ascii=False))
         self.app._on_data_info(info)
-        self.assertEqual(self._reward().cget("text").strip(), "")
+        self.assertEqual(self._reward().cget("text"), "会员未签到")
         S.mark_member_claim(self.app.db_path, SELF_UID, utc_day(),
                             daily_point=100, source="auto")
         self.app._on_data_info({"__db_written__": True, "changed": True},
@@ -402,13 +410,30 @@ class TestMemberCheckinCard(unittest.TestCase):
         self.assertEqual(self._reward().cget("text"), "（今日100分）")
 
     def test_other_member_never_shows_member_reward(self):
-        # 即便库里有别人的记录/接口显示已领，也只对自己的账号展示
+        # 即便库里有别人的记录/接口显示已领，也不展示「今日100分」
         S.mark_member_claim(self.app.db_path, "u2", utc_day(),
                             daily_point=100, source="auto")
         info = member_info(daily=0)
         self.app._on_data_info(info, "u2")
         self.assertEqual(self._reward(row=1).cget("text").strip(), "")
         self.assertEqual(self._reward(row=0).cget("text").strip(), "")
+
+    def test_other_member_unclaimed_prompts_pending_without_claiming(self):
+        """其他成员今日未领只提示会员未签到，不代领也不显示今日100分。"""
+        info = member_info(daily=100)
+        self.app._on_data_info(info, "u2")
+        reward = self._reward(row=1)
+        self.assertEqual(reward.cget("text"), "会员未签到")
+        self.assertEqual(reward.cget("style"), "CardWarn.TLabel")
+        self.assertIsNone(S.get_member_checkin(self.app.db_path, "u2", utc_day()))
+        self.assertIs(self.app.profiles["u2"].get("memberClaimedToday"), False)
+
+    def test_inactive_member_does_not_show_pending(self):
+        info = member_info(daily=100, enable=False)
+        self.app._on_data_info(info)
+        self.assertEqual(self._reward().cget("text").strip(), "")
+        self.assertIs(
+            self.app.profiles[SELF_UID].get("memberCheckinPending"), False)
 
     def test_stale_claimed_snapshot_hidden_when_today_not_in_db(self):
         """跨日后旧快照仍写着昨天已领：本地库今天无记录就不显示今日100分。"""
@@ -417,6 +442,8 @@ class TestMemberCheckinCard(unittest.TestCase):
         self.assertEqual(self._reward().cget("text").strip(), "")
         self.assertIs(
             self.app.profiles[SELF_UID].get("memberClaimedToday"), False)
+        self.assertIs(
+            self.app.profiles[SELF_UID].get("memberCheckinPending"), False)
 
 
 if __name__ == "__main__":

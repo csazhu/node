@@ -387,9 +387,12 @@ class DataFetcher:
                 (member_st["dailyPoint"] or MEMBER_DAILY_POINT)
                 if member_claimed else 0
             )
+            member_pending = bool(
+                member_st["active"] and member_st["dailyPoint"] > 0)
         else:
             member_claimed = bool(info.get("memberClaimedToday"))
             member_point = int(info.get("memberTodayPoint") or 0)
+            member_pending = bool(info.get("memberCheckinPending"))
         return {
             "rank": ranking.get("rank", "-"),
             "seasonLevel": season_level,
@@ -417,6 +420,8 @@ class DataFetcher:
             # 会员每日积分签到：今日是否已领 + 今日奖励积分
             "memberClaimedToday": member_claimed,
             "memberTodayPoint": member_point,
+            # 会员有效且今日未领：界面缺口后提示「会员未签到」
+            "memberCheckinPending": member_pending,
             "matchCount": info.get("matchCount"),
             "winCount": info.get("winCount"),
             # 等级预测 / 勇士计算用原始经验值

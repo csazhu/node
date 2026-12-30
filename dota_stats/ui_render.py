@@ -467,6 +467,7 @@ class UIRenderMixin:
             (uid, p.get("rank"), p.get("seasonLevel"), p.get("seasonNeed"),
              p.get("memberLevel"), p.get("memberNeed"), p.get("memberExpire"),
              p.get("memberClaimedToday"), p.get("memberTodayPoint"),
+             p.get("memberCheckinPending"),
              p.get("totalLevel"), p.get("pendingPoint"),
              p.get("checkinPoints"), p.get("checkinToday"), p.get("checkinTodayText"),
              p.get("checkinFull"),
@@ -552,15 +553,17 @@ class UIRenderMixin:
                     cells[3][1].config(text=f"距 {p['memberLevel'] + 1} 级还差")
                     cells[3][2].config(text=fmt_gap(need))
                 cells[3][3].config(text=expire_text)
-                # 会员每日积分已领：缺口后面显示绿色小字「（今日100分）」
-                member_reward = (
-                    member_checkin_text(p.get("memberTodayPoint"))
-                    if p.get("memberClaimedToday") else None
-                )
-                cells[3][4].config(
-                    text=member_reward or EMPTY,
-                    style="CardDone.TLabel",
-                )
+                # 会员每日积分：已领显示绿色「（今日100分）」，有效会员未领提示黄字「会员未签到」
+                if p.get("memberClaimedToday"):
+                    member_reward = member_checkin_text(p.get("memberTodayPoint"))
+                    cells[3][4].config(
+                        text=member_reward or EMPTY,
+                        style="CardDone.TLabel",
+                    )
+                elif p.get("memberCheckinPending"):
+                    cells[3][4].config(text="会员未签到", style="CardWarn.TLabel")
+                else:
+                    cells[3][4].config(text=EMPTY, style="CardDone.TLabel")
             else:
                 cells[3][0].config(text="— 级")
                 cells[3][1].config(text=EMPTY)
