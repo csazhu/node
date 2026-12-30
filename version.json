@@ -1,8 +1,17 @@
 {
-  "version": "1.3.8",
+  "version": "1.3.9",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.3.9",
+      "date": "2026-12-30",
+      "items": [
+        "整体界面改用 Tokyo Night 风格的墨蓝暗色配色：深墨蓝三层表面、柔白偏蓝文字、柔和琥珀强调色，替换原先发灰发脏的暖棕配色",
+        "自己的账号整行改为同色系墨蓝高亮底（两档交替），与面板协调且清晰可辨，不再使用土黄色/暖棕色；字体颜色保持不变",
+        "Windows 10/11 下启用深色标题栏，系统白条不再与界面割裂"
+      ]
+    },
     {
       "version": "1.3.8",
       "date": "2026-12-30",

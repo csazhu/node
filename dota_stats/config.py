@@ -37,7 +37,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.3.8"
+APP_VERSION = "1.3.9"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -62,6 +62,11 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.3.9", "date": "2026-12-30", "items": [
+        "整体界面改用 Tokyo Night 风格的墨蓝暗色配色：深墨蓝三层表面、柔白偏蓝文字、柔和琥珀强调色，替换原先发灰发脏的暖棕配色",
+        "自己的账号整行改为同色系墨蓝高亮底（两档交替），与面板协调且清晰可辨，不再使用土黄色/暖棕色；字体颜色保持不变",
+        "Windows 10/11 下启用深色标题栏，系统白条不再与界面割裂",
+    ]},
     {"version": "1.3.8", "date": "2026-12-30", "items": [
         "新增会员每日积分自动领取：打开客户端取到资料就领，没有开关；今日已领过不再请求接口",
         "会员签到（含漏签补签）与今日签到是同一个接口，领取结果写入本地 SQLite 表 member_checkin_log（今日奖励、补签天数/积分、领取时间等）",

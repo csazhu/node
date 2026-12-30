@@ -20,6 +20,21 @@ from .ui_sync import UISyncMixin
 from .ui_version import UIVersionMixin
 
 
+def _apply_dark_titlebar(root):
+    """Windows 10/11 启用深色标题栏，避免系统白条与墨蓝界面割裂；失败静默跳过。"""
+    try:
+        import ctypes
+        root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id()) or root.winfo_id()
+        for attr in (20, 19):
+            value = ctypes.c_int(1)
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, attr, ctypes.byref(value), ctypes.sizeof(value)) == 0:
+                break
+    except Exception:
+        pass
+
+
 class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
           UIVersionMixin, UIPeopleMixin):
     """主窗口：由各职责 Mixin 组合，状态与生命周期在此初始化。"""
@@ -28,6 +43,7 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
         self.root.title("10v10AI 数据面板")
         self.root.geometry("1400x900")
         self.root.configure(bg=BG)
+        _apply_dark_titlebar(self.root)
         self.rows = []
         self.days = []
         # 持久缓存各接口最后一次成功的数据；某接口失败时保留旧值、不更新界面
