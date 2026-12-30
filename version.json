@@ -1,8 +1,15 @@
 {
-  "version": "1.3.10",
+  "version": "1.3.11",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.3.11",
+      "date": "2026-12-30",
+      "items": [
+        "修正自己账号行高亮后发雾的问题：高亮蓝底调深为饱和但不刺眼的深皇家蓝 #263a66 / #293d69，文字与金/绿数字对比更清晰"
+      ]
+    },
     {
       "version": "1.3.10",
       "date": "2026-12-30",
