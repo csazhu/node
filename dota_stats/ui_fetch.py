@@ -657,14 +657,12 @@ class UIFetchMixin:
     def _apply_member_claim_fields(self, fields, uid):
         """会员每日签到展示字段：自己的账号按本地库今日领取记录为准。
 
-        其他成员不代领也不展示「今日100分」，但保留接口给出的有效会员未领
-        状态（memberCheckinPending）用于提示「会员未签到」；自己的账号若本地
-        库已有今日记录，以库为准（claimed / daily_point），避免旧 info 快照
-        把已领状态冲掉。
+        其他成员不代领，但直接沿用接口给出的会员签到状态（已领显示
+        「今日100分」、未领提示「会员未签到」），不改动本地库；自己的
+        账号若本地库已有今日记录，以库为准（claimed / daily_point），
+        避免旧 info 快照把已领状态冲掉。
         """
         if uid != getattr(self, "uid", None):
-            fields["memberClaimedToday"] = False
-            fields["memberTodayPoint"] = 0
             return fields
         try:
             rec = storage.get_member_checkin(self.db_path, uid, storage.utc_today())

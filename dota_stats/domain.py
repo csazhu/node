@@ -354,12 +354,12 @@ def member_checkin_state(info):
 
 
 def member_checkin_text(point):
-    """会员每日签到已领文案：绿色小字「（今日100分）」，无积分返回 None。"""
+    """会员每日签到已领文案：绿色小字「今日100分」，无积分返回 None。"""
     try:
         n = int(point or 0)
     except (TypeError, ValueError):
         n = 0
-    return f"（今日{n}分）" if n > 0 else None
+    return f"今日{n}分" if n > 0 else None
 
 
 # 签到板上算作「积分」的奖励类型；memberDays / resetVoucher 是道具，不计入合计

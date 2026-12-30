@@ -553,7 +553,7 @@ class UIRenderMixin:
                     cells[3][1].config(text=f"距 {p['memberLevel'] + 1} 级还差")
                     cells[3][2].config(text=fmt_gap(need))
                 cells[3][3].config(text=expire_text)
-                # 会员每日积分：已领显示绿色「（今日100分）」，有效会员未领提示黄字「会员未签到」
+                # 会员每日积分：已领显示绿色「今日100分」，有效会员未领提示黄字「会员未签到」
                 if p.get("memberClaimedToday"):
                     member_reward = member_checkin_text(p.get("memberTodayPoint"))
                     cells[3][4].config(

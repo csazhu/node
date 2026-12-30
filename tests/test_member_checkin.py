@@ -1,4 +1,4 @@
-"""会员每日积分自动领取：仅自己的账号、无开关、落库去重、概览卡「（今日100分）」。
+"""会员每日积分自动领取：仅自己的账号、无开关、落库去重、概览卡「今日100分」。
 
 补签与今日签到是同一个无参数 POST /api/player/{uid}/check-in；领取前
 info.checkIn.memberPoint 给出 dailyPoint/catchUpDays/catchUpPoint。
@@ -128,7 +128,7 @@ class TestMemberCheckinPure(unittest.TestCase):
                          "补签与今日签到同一个 POST，领取前一起给出待领积分")
 
     def test_reward_text(self):
-        self.assertEqual(domain.member_checkin_text(100), "（今日100分）")
+        self.assertEqual(domain.member_checkin_text(100), "今日100分")
         self.assertIsNone(domain.member_checkin_text(0))
         self.assertIsNone(domain.member_checkin_text(None))
 
@@ -389,7 +389,7 @@ class TestMemberCheckinCard(unittest.TestCase):
         cells = self.app._card_slots[0][3]
         self.assertEqual(cells[1].cget("text"), "距 23 级还差")
         self.assertEqual(cells[2].cget("text"), "50")
-        self.assertEqual(cells[4].cget("text"), "（今日100分）")
+        self.assertEqual(cells[4].cget("text"), "今日100分")
         self.assertEqual(cells[4].cget("style"), "CardDone.TLabel")
         self.assertEqual(
             str(style.lookup("CardDone.TLabel", "foreground")), theme.SUCCESS)
@@ -407,19 +407,21 @@ class TestMemberCheckinCard(unittest.TestCase):
                             daily_point=100, source="auto")
         self.app._on_data_info({"__db_written__": True, "changed": True},
                                SELF_UID)
-        self.assertEqual(self._reward().cget("text"), "（今日100分）")
+        self.assertEqual(self._reward().cget("text"), "今日100分")
 
-    def test_other_member_never_shows_member_reward(self):
-        # 即便库里有别人的记录/接口显示已领，也不展示「今日100分」
-        S.mark_member_claim(self.app.db_path, "u2", utc_day(),
-                            daily_point=100, source="auto")
+    def test_other_member_shows_claimed_status_without_local_claim(self):
+        """其他成员接口显示已领时展示今日100分，但不写入本地/不代领。"""
         info = member_info(daily=0)
         self.app._on_data_info(info, "u2")
-        self.assertEqual(self._reward(row=1).cget("text").strip(), "")
+        reward = self._reward(row=1)
+        self.assertEqual(reward.cget("text"), "今日100分")
+        self.assertEqual(reward.cget("style"), "CardDone.TLabel")
         self.assertEqual(self._reward(row=0).cget("text").strip(), "")
+        self.assertIsNone(S.get_member_checkin(self.app.db_path, "u2", utc_day()))
+        self.assertIs(self.app.profiles["u2"].get("memberClaimedToday"), True)
 
     def test_other_member_unclaimed_prompts_pending_without_claiming(self):
-        """其他成员今日未领只提示会员未签到，不代领也不显示今日100分。"""
+        """其他成员今日未领只提示会员未签到，不代领。"""
         info = member_info(daily=100)
         self.app._on_data_info(info, "u2")
         reward = self._reward(row=1)
