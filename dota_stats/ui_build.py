@@ -76,7 +76,8 @@ class UIBuildMixin:
         style.configure("DayCell.TLabel", background=PANEL, foreground=TEXT, font=(FONT_NUM, 11))
         style.configure("DayCellNeg.TLabel", background=PANEL, foreground=DANGER, font=(FONT_NUM, 11))
         style.configure("TEntry", fieldbackground=PANEL_SOFT, foreground=TEXT,
-                        insertbackground=ACCENT, borderwidth=1, padding=(6, 4))
+                        insertbackground=ACCENT, borderwidth=1, padding=(6, 4),
+                        bordercolor=LINE, lightcolor=LINE, darkcolor=LINE)
         style.configure("Update.TButton", padding=(12, 5))
         style.configure(
             "Update.Horizontal.TProgressbar", background=ACCENT, troughcolor=PANEL_SOFT,
@@ -118,24 +119,39 @@ class UIBuildMixin:
         for orient in ("Vertical", "Horizontal"):
             style.configure(
                 f"Dark.{orient}.TScrollbar", background=LINE, troughcolor=BG,
-                bordercolor=BG, arrowcolor=MUTED, relief="flat", arrowsize=8,
+                bordercolor=BG, lightcolor=LINE, darkcolor=LINE,
+                arrowcolor=MUTED, relief="flat", arrowsize=8,
+            )
+            # clam 的 TScrollbar 在 active/disabled 下继承近白 #eeebe7/#dcdad5，
+            # 即使 configure 改了 background 也会被状态映射盖回去。
+            style.map(
+                f"Dark.{orient}.TScrollbar",
+                background=[("disabled", LINE), ("pressed", BTN_HOVER), ("active", BTN_HOVER)],
+                lightcolor=[("disabled", LINE), ("pressed", LINE), ("active", LINE)],
+                darkcolor=[("disabled", LINE), ("pressed", LINE), ("active", LINE)],
+                arrowcolor=[("disabled", FAINT), ("active", TEXT)],
             )
         style.map(
             "TEntry",
             fieldbackground=[("disabled", PANEL), ("readonly", PANEL)],
             foreground=[("disabled", FAINT)],
             bordercolor=[("focus", ACCENT), ("hover", LINE)],
+            lightcolor=[("focus", ACCENT), ("hover", LINE), ("disabled", PANEL_SOFT)],
+            darkcolor=[("focus", ACCENT), ("hover", LINE), ("disabled", PANEL_SOFT)],
         )
         # 下拉框：深色面 + 浅色字；只读态（难度筛选）同样浅字，避免白底白字
         style.configure(
             "TCombobox", fieldbackground=PANEL_SOFT, background=PANEL_SOFT,
             foreground=TEXT, arrowcolor=MUTED, borderwidth=1, padding=(6, 4),
+            bordercolor=LINE, lightcolor=PANEL_SOFT, darkcolor=PANEL_SOFT,
         )
         style.map(
             "TCombobox",
             fieldbackground=[("focus", PANEL_SOFT), ("readonly", PANEL_SOFT)],
             foreground=[("readonly", TEXT), ("disabled", FAINT)],
             bordercolor=[("focus", ACCENT), ("hover", LINE)],
+            lightcolor=[("focus", PANEL_SOFT), ("readonly", PANEL_SOFT), ("disabled", PANEL_SOFT)],
+            darkcolor=[("focus", PANEL_SOFT), ("readonly", PANEL_SOFT), ("disabled", PANEL_SOFT)],
         )
 
         # 每日 / 每月统计 tab：clam 的 Notebooks 默认浅底且 tab 边框用浅灰

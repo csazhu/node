@@ -189,6 +189,9 @@ class UIRenderMixin:
             rowheight=rowh,
             borderwidth=0,
             relief="flat",
+            bordercolor=PANEL,
+            lightcolor=PANEL,
+            darkcolor=PANEL,
             font=font,
         )
         style.configure(
@@ -197,13 +200,19 @@ class UIRenderMixin:
             foreground=MUTED,
             relief="flat",
             borderwidth=0,
+            bordercolor=PANEL_SOFT,
+            lightcolor=PANEL_SOFT,
+            darkcolor=PANEL_SOFT,
             padding=(4, 6),
             font=(FONT_UI, 9, "bold"),
         )
         # 表头悬停用深色高亮 + 强调色文字；选中行蓝底配深色字，避免
         # clam 默认的白字蓝底（#ffffff / #4a6984）对比不足。
         style.map(head, background=[("active", BTN_HOVER)],
-                  foreground=[("active", ACCENT)])
+                  foreground=[("active", ACCENT)],
+                  bordercolor=[("active", PANEL_SOFT)],
+                  lightcolor=[("active", PANEL_SOFT)],
+                  darkcolor=[("active", PANEL_SOFT)])
         style.map(name, background=[("selected", ACCENT)],
                   foreground=[("selected", BG)])
         if tree is not None:

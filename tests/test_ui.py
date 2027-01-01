@@ -151,6 +151,31 @@ class TestGuiBehaviour(unittest.TestCase):
             "回归：clam 默认 active 背景 #eeebe7 就是近白色",
         )
 
+    def test_ttk_borders_do_not_inherit_clam_light_colors(self):
+        """clam 默认浅色边框（白线）在 normal/active/disabled/readonly 下都不能漏出来。"""
+        style = A.ttk.Style()
+        light = {"#eeebe7", "#cfcdc8", "#dcdad5", "#9e9a91", "#bab5ab"}
+        styles = (
+            "TNotebook", "TNotebook.Tab", "TCombobox", "TEntry",
+            "Dark.Vertical.TScrollbar", "Dark.Horizontal.TScrollbar",
+            "Treeview", "Treeview.Heading", "BigTreeview", "BigTreeview.Heading",
+        )
+        states = ((), ("active",), ("disabled",), ("pressed",), ("focus",), ("readonly",), ("selected",))
+        border_opts = ("bordercolor", "lightcolor", "darkcolor")
+        for name in styles:
+            for state in states:
+                opts = border_opts + (("background", "troughcolor") if "Scrollbar" in name else ())
+                for opt in opts:
+                    value = str(style.lookup(name, opt, state)).lower()
+                    if not value:
+                        continue
+                    self.assertNotIn(value, light, f"{name} {opt} {state} 仍继承 clam 浅色 {value}")
+                    if value == A.ACCENT.lower() and state == ("focus",):
+                        continue  # 聚焦时的琥珀强调描边是设计内的唯一高亮色
+                    if value.startswith("#") and len(value) == 7:
+                        self.assertLess(_luminance(value), 0.35,
+                                        f"{name} {opt} {state} 边框应为深色，实际 {value}")
+
     def test_tree_heading_and_selection_keep_contrast(self):
         style = A.ttk.Style()
         head = style.map("Treeview.Heading")
