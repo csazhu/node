@@ -195,5 +195,54 @@ class TestTodayPointsCard(unittest.TestCase):
         self.assertEqual(self._labels()[1].cget("text"), "昨日获得 900")
 
 
+class TestStartupBackfillForOtherUsers(unittest.TestCase):
+    """其他人更新新版后：启动即把旧库里所有对局（含其他成员）回填 task_bonus_log。"""
+
+    def test_app_startup_backfills_legacy_matches_without_log(self):
+        tmp = tempfile.mkdtemp(prefix="dota-legacy-backfill-")
+        root = A.tk.Tk()
+        root.withdraw()
+        try:
+            db = os.path.join(tmp, "ui.db")
+            storage.init_db(db)
+            match = {
+                "endedAt": self._today_utc(), "battlePoints": 160,
+                "durationSec": 600, "win": True, "kills": 100, "deaths": 0,
+                "assists": 0, "heroDamage": 0, "damageTaken": 0, "healing": 0,
+                "towerKills": 0, "stuns": 0, "difficulty": 8,
+            }
+            # 模拟升级前的旧库：matches 里已有其他人的历史对局，但新表为空
+            with storage.connect(db) as conn:
+                conn.execute(
+                    "INSERT INTO matches(user_id, ended_at, game_date, game_month, "
+                    "duration_sec, battle_points, win, raw_json) VALUES (?,?,?,?,?,?,?,?)",
+                    ("other-uid", match["endedAt"],
+                     storage.game_date_of(match["endedAt"]), 
+                     storage.game_date_of(match["endedAt"])[:7],
+                     600, 160, 1, __import__("json").dumps(match)),
+                )
+            cfg = dict(CFG, dbPath=db)
+            with mock.patch.object(A, "load_json", side_effect=lambda n: dict(cfg)
+                                   if n == "config.json" else {"nevermore": "影魔"}):
+                app = A.App(root)
+            try:
+                today = storage.game_date_of(_utc_now().isoformat())
+                self.assertEqual(storage.today_tasks(db, "other-uid", today), 1)
+                with storage.connect(db) as conn:
+                    row = conn.execute(
+                        "SELECT task_bonus FROM task_bonus_log WHERE user_id='other-uid'"
+                    ).fetchone()
+                self.assertIsNotNone(row, "新版启动时必须为旧库所有玩家回填任务分表")
+                self.assertEqual(int(row[0]), 100)
+            finally:
+                app._on_close()
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    @staticmethod
+    def _today_utc():
+        return _utc_now().isoformat().replace("+00:00", "Z")
+
+
 if __name__ == "__main__":
     unittest.main()

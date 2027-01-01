@@ -138,15 +138,25 @@ class UIBuildMixin:
             bordercolor=[("focus", ACCENT), ("hover", LINE)],
         )
 
-        # 每日 / 每月统计 tab：clam 的 Notebooks 默认浅底，选中/悬停必须成对覆盖，
-        # 否则深色界面里会出现白底浅字（R025）。
-        style.configure("TNotebook", background=BG, borderwidth=0, tabmargins=(0, 0, 0, 0))
-        style.configure("TNotebook.Tab", background=PANEL_SOFT, foreground=MUTED,
-                        padding=(S4, S2), borderwidth=0, font=(FONT_UI, 10))
+        # 每日 / 每月统计 tab：clam 的 Notebooks 默认浅底且 tab 边框用浅灰
+        # #cfcdc8（深色界面里像一条白线），选中/悬停与边框色必须成对覆盖（R025）。
+        style.configure(
+            "TNotebook", background=BG, borderwidth=0, tabmargins=(0, 0, 0, 0),
+            bordercolor=BG, lightcolor=BG, darkcolor=BG,
+        )
+        style.configure(
+            "TNotebook.Tab", background=PANEL_SOFT, foreground=MUTED,
+            padding=(S4, S2), borderwidth=0, relief="flat",
+            bordercolor=PANEL_SOFT, lightcolor=PANEL_SOFT, darkcolor=PANEL_SOFT,
+            font=(FONT_UI, 10),
+        )
         style.map(
             "TNotebook.Tab",
             background=[("selected", PANEL), ("active", BTN_HOVER), ("disabled", PANEL_SOFT)],
             foreground=[("selected", ACCENT), ("active", TEXT), ("disabled", FAINT)],
+            bordercolor=[("selected", PANEL), ("active", PANEL), ("disabled", PANEL_SOFT)],
+            lightcolor=[("selected", PANEL), ("active", PANEL), ("disabled", PANEL_SOFT)],
+            darkcolor=[("selected", PANEL), ("active", PANEL), ("disabled", PANEL_SOFT)],
         )
 
         # 先配置好两种表格样式，再创建控件
