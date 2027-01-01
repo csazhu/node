@@ -286,12 +286,12 @@ def upsert_matches(db_path, user_id, matches, tz_offset=8, start_hour=8):
             )
             row_added = max(0, cur.rowcount)
             inserted += row_added
-            if row_added:
-                # 新对局同步写入任务分表；老数据由启动/运维的 backfill 补齐
-                _write_task_bonus(
-                    conn, user_id, ended, date,
-                    _task_bonus_of(m, sec, bp), "sync", stamp,
-                )
+            # 无论新插入还是已存在都同步回填任务分表：其他人的对局更新、历史库导入
+            # 或旧库已有行缺日志时都能补齐（幂等 upsert）
+            _write_task_bonus(
+                conn, user_id, ended, date,
+                _task_bonus_of(m, sec, bp), "sync", stamp,
+            )
     return inserted
 
 

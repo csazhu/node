@@ -62,6 +62,17 @@ class TestTodayPointsStorage(unittest.TestCase):
         # 回填幂等：重复跑结果不变
         self.assertEqual(storage.backfill_task_bonus(self.db), 3)
         self.assertEqual(storage.today_tasks(self.db, "u1", self.today), 1)
+        # 已存在对局再次 upsert（如其他人更新/导入/补日志）也要回填任务分表
+        with storage.connect(self.db) as conn:
+            conn.execute("DELETE FROM task_bonus_log WHERE user_id='u2'")
+            conn.execute("DELETE FROM matches WHERE user_id='u1' AND ended_at=?",
+                         (bonus_match["endedAt"],))
+        self.assertEqual(storage.upsert_matches(self.db, "u1", [bonus_match]), 1)
+        self.assertEqual(storage.upsert_matches(self.db, "u1", [bonus_match]), 0)
+        self.assertEqual(storage.today_tasks(self.db, "u1", self.today), 1)
+        # 已在 matches 里的他人对局，重复 upsert 也能把缺失的 task_bonus_log 补回来
+        storage.upsert_matches(self.db, "u2", [bonus_match])
+        self.assertEqual(storage.today_tasks(self.db, "u2", self.today), 1)
 
     def test_sums_only_today_and_own_uid(self):
         now = _utc_now()
@@ -110,7 +121,7 @@ class TestTodayPointsCard(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _labels(self):
-        return self.app._card_slots[0][2][3], self.app._card_slots[0][2][6]
+        return self.app._card_slots[0][2][3], self.app._card_slots[0][2][5]
 
     def test_card_shows_two_gain_lines_beside_level(self):
         self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22})
@@ -124,14 +135,14 @@ class TestTodayPointsCard(unittest.TestCase):
         cells = self.app._card_slots[0][2]
         self.assertEqual(today.cget("text"), "今日获得 2,633")
         self.assertEqual(cells[4].cget("text"), "任务 1 次")
-        self.assertEqual(cells[5].cget("text"), "还差 2 次")
-        self.assertEqual(cells[5].cget("style"), "CardAlert.TLabel")
+        self.assertEqual(cells[4].cget("style"), "CardAlert.TLabel")
         self.assertEqual(yesterday.cget("text"), "昨日获得 1,800")
-        self.assertEqual(cells[7].cget("text"), "任务 2 次")
-        self.assertIn(cells[7].cget("style"), ("CardSub.TLabel", "CardSubSelf.TLabel"))
+        self.assertEqual(cells[6].cget("text"), "任务 2 次")
+        self.assertIn(cells[6].cget("style"), ("CardSub.TLabel", "CardSubSelf.TLabel"))
         self.assertIn(today.cget("style"), ("CardSub.TLabel", "CardSubSelf.TLabel"))
         self.assertIn(yesterday.cget("style"), ("CardSub.TLabel", "CardSubSelf.TLabel"))
         self.assertIn("(自己)", self.app._card_slots[0][2][0].cget("text"))
+        self.assertEqual(len(cells), 7, "已去掉「还差 x 次」独立标签，今日行只保留获得与任务次数")
         # 两行小字是上下堆叠，不是同一行并排
         today.update_idletasks()
         self.assertLess(today.master.winfo_y(), yesterday.master.winfo_y())
@@ -142,12 +153,17 @@ class TestTodayPointsCard(unittest.TestCase):
         self.app._render_cards(force=True)
         cells = self.app._card_slots[0][2]
         self.assertEqual(cells[4].cget("text"), "任务 3 次")
-        self.assertEqual(cells[4].cget("style"), "CardIdle.TLabel")
-        self.assertIn(cells[5].cget("style"), ("CardIdle.TLabel",))
+        self.assertEqual(cells[4].cget("style"), "CardSub.TLabel",
+                         "做完后与其它灰色小字同款")
         style = A.ttk.Style()
         self.assertEqual(style.lookup("CardAlert.TLabel", "foreground"),
                          A.DANGER)
         self.assertIn("11", str(style.lookup("CardAlert.TLabel", "font")))
+        for unfinished in (0, 1, 2):
+            self.app.today_tasks[uid] = unfinished
+            self.app._render_cards(force=True)
+            self.assertEqual(self.app._card_slots[0][2][4].cget("style"),
+                             "CardAlert.TLabel")
 
     def test_unchanged_gains_do_not_redraw(self):
         uid = self.app.identities[0]["uid"]

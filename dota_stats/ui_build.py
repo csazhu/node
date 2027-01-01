@@ -68,7 +68,7 @@ class UIBuildMixin:
         # 签到已满（本期 28 天翻完）：灰字不抢眼，不再当成待办
         style.configure("CardIdle.TLabel", background=PANEL, foreground=FAINT,
                         font=(FONT_UI, 9))
-        # 每日任务未做完的「还差 N 次」：红色加粗放大一号，比灰字醒目
+        # 每日任务未做完的任务次数：红色加粗放大一号，比灰字醒目；做完切回 CardSub 同款灰字
         style.configure("CardAlert.TLabel", background=PANEL, foreground=DANGER,
                         font=(FONT_UI, 11, "bold"))
         style.configure("Section.TLabel", background=BG, foreground=MUTED, font=(FONT_UI, 10, "bold"))
@@ -747,11 +747,9 @@ class UIBuildMixin:
                         today_row.pack(anchor="w")
                         today = ttk.Label(today_row, text=" ", style="CardSub.TLabel")
                         today.pack(side="left")
-                        # 今日获得后面紧跟「任务 x 次」与红色放大的「还差 x 次」
+                        # 今日获得后面紧跟「任务 x 次」，未做完用显眼色，做完转普通灰字
                         today_task = ttk.Label(today_row, text=" ", style="CardSub.TLabel")
                         today_task.pack(side="left", padx=(S1, 0))
-                        today_remain = ttk.Label(today_row, text="", style="CardAlert.TLabel")
-                        today_remain.pack(side="left", padx=(S1, 0))
                         yesterday_row = tk.Frame(gains, bg=row_bg)
                         yesterday_row.pack(anchor="w")
                         yesterday = ttk.Label(yesterday_row, text=" ", style="CardSub.TLabel")
@@ -774,7 +772,7 @@ class UIBuildMixin:
                     lead.pack(side="left")
                     num = ttk.Label(sub_row, text="", style="CardSubNum.TLabel")
                     num.pack(side="left", padx=(S1, 0))
-                    cells.append((lbl, lead, num, today, today_task, today_remain,
+                    cells.append((lbl, lead, num, today, today_task,
                                   yesterday, yesterday_task))
                 elif i == 3:
                     # 会员等级副行：距下一级缺口（放大强调）；到期日在主行右侧

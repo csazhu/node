@@ -520,23 +520,15 @@ class UIRenderMixin:
             yesterday_text = (
                 f"昨日获得 {yesterday_pts:,}" if yesterday_pts is not None else EMPTY
             )
-            # 每日任务次数：今日已做完灰字，未做完「还差 x 次」红色放大；昨日只灰字报次数
+            # 每日任务次数：今日未做完用显眼色，做完转普通灰字；昨日只灰字报次数
             today_cnt = self.today_tasks.get(uid)
             yday_cnt = self.yesterday_tasks.get(uid)
             if today_cnt is None:
-                task_text, task_style, remain_text, remain_style = (
-                    EMPTY, "CardSub.TLabel", EMPTY, "CardAlert.TLabel")
+                task_text, task_style = EMPTY, "CardSub.TLabel"
             else:
-                n, remain, done = daily_task_progress(today_cnt)
+                n, _remain, done = daily_task_progress(today_cnt)
                 task_text = f"任务 {n} 次"
-                if done:
-                    task_style = "CardIdle.TLabel"
-                    remain_text = "还差 0 次"
-                    remain_style = "CardIdle.TLabel"
-                else:
-                    task_style = "CardSub.TLabel"
-                    remain_text = f"还差 {remain} 次"
-                    remain_style = "CardAlert.TLabel"
+                task_style = "CardSub.TLabel" if done else "CardAlert.TLabel"
             if yday_cnt is None:
                 yday_task_text = EMPTY
             else:
@@ -559,9 +551,8 @@ class UIRenderMixin:
                 cells[2][2].config(text="")
             cells[2][3].config(text=today_text)
             cells[2][4].config(text=task_text, style=task_style)
-            cells[2][5].config(text=remain_text, style=remain_style)
-            cells[2][6].config(text=yesterday_text)
-            cells[2][7].config(text=yday_task_text)
+            cells[2][5].config(text=yesterday_text)
+            cells[2][6].config(text=yday_task_text)
             # 3 会员等级 + 距下一级（同款放大）+ 主行右侧「有效期至 YYYY-MM-DD」
             expire = p.get("memberExpire")
             expire_text = (
