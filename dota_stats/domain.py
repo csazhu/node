@@ -385,23 +385,47 @@ def checkin_full(board):
     return len(days) >= CHECKIN_FULL_DAYS
 
 
-def checkin_summary(board):
-    """周年庆签到板（checkInBoard）→ (本期已签到积分合计, 今日是否已签到)。
+def _checkin_point_parts(flip):
+    """积分格 → (season/member, 积分数量)；道具格 / 非积分格返回 None。
 
-    flips 是本期（当前自然月）逐日翻出的奖励：type=season/member 的 amount 是
-    积分，prize 里是会员天数 / 重置券等非积分奖励，不参与相加。板子缺失或字段
-    残缺时返回 (None, None)，由界面显示占位符而不是 0。
+    接口有两种积分格结构：普通翻牌是顶层 {type, amount}；节日/元旦大奖
+    是 {prize: {type: 'season' | 'member', amount}}（如 2027-01-01 的
+    2000 勇士积分），后者也必须算作签到积分与今日奖励。
+    """
+    if not isinstance(flip, dict):
+        return None
+    ftype = flip.get("type")
+    if ftype in CHECKIN_POINT_TYPES:
+        raw = flip.get("amount")
+        ptype = ftype
+    else:
+        prize = flip.get("prize")
+        if not isinstance(prize, dict) or prize.get("type") not in CHECKIN_POINT_TYPES:
+            return None
+        raw = prize.get("amount")
+        ptype = prize.get("type")
+    try:
+        amount = int(raw or 0)
+    except (TypeError, ValueError):
+        amount = 0
+    return str(ptype), amount
+
+
+def checkin_summary(board):
+    """签到板（checkInBoard）→ (本期已签到积分合计, 今日是否已签到)。
+
+    flips 是本期（当前自然月）逐日翻出的奖励：普通积分格与节日大奖的
+    prize.type=season/member 都计入积分；会员天数 / 重置券等道具不计入。
+    板子缺失或字段残缺时返回 (None, None)，由界面显示占位符而不是 0。
     """
     if not isinstance(board, dict):
         return None, None
     points = 0
     for flip in board.get("flips") or []:
-        if not isinstance(flip, dict) or flip.get("type") not in CHECKIN_POINT_TYPES:
+        parts = _checkin_point_parts(flip)
+        if parts is None:
             continue
-        try:
-            points += int(flip.get("amount") or 0)
-        except (TypeError, ValueError):
-            continue
+        points += parts[1]
     checked = board.get("checkedToday")
     return points, (bool(checked) if checked is not None else None)
 
@@ -428,11 +452,9 @@ def checkin_today_gain(board, today=None):
     pick = next((f for f in reversed(flips) if str(f.get("day")) == str(today)), None)
     if pick is None:
         pick = max(flips, key=lambda f: str(f.get("day")))
-    if pick.get("type") in CHECKIN_POINT_TYPES:
-        try:
-            return f"{int(pick.get('amount') or 0):,} 分", True
-        except (TypeError, ValueError):
-            return None, False
+    parts = _checkin_point_parts(pick)
+    if parts is not None:
+        return f"{parts[1]:,} 分", True
     prize = pick.get("prize") or {}
     label = CHECKIN_PRIZE_TEXT.get(prize.get("type"))
     if not label:
@@ -459,13 +481,11 @@ def checkin_reward(flip):
     """
     if not isinstance(flip, dict):
         return "", 0, "", 0
+    parts = _checkin_point_parts(flip)
+    if parts is not None:
+        ptype, amount = parts
+        return ptype, amount, f"{amount:,} 分", amount
     ftype = flip.get("type")
-    if ftype in CHECKIN_POINT_TYPES:
-        try:
-            amount = int(flip.get("amount") or 0)
-        except (TypeError, ValueError):
-            amount = 0
-        return str(ftype), amount, f"{amount:,} 分", amount
     prize = flip.get("prize") if isinstance(flip.get("prize"), dict) else {}
     ptype = str(prize.get("type") or ftype or "")
     try:

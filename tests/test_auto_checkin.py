@@ -85,6 +85,14 @@ class TestCheckinReward(unittest.TestCase):
             {"day": "2026-12-12", "prize": {"type": "resetVoucher", "amount": 1}}),
             ("resetVoucher", 1, "重置券 1 张", 0))
 
+    def test_holiday_prize_point_flip_counted(self):
+        self.assertEqual(domain.checkin_reward(
+            {"day": "2027-01-01", "prize": {"type": "season", "amount": 2000}}),
+            ("season", 2000, "2,000 分", 2000))
+        self.assertEqual(domain.checkin_reward(
+            {"day": "2027-02-06", "prize": {"type": "member", "amount": 100}}),
+            ("member", 100, "100 分", 100))
+
     def test_bad_flip(self):
         self.assertEqual(domain.checkin_reward(None), ("", 0, "", 0))
 
@@ -115,6 +123,25 @@ class TestCheckinStorage(unittest.TestCase):
         self.assertEqual(rows[utc_day(-2)]["reward_text"], "会员 3 天")
         self.assertEqual(rows[utc_day(-2)]["reward_type"], "memberDays")
         self.assertEqual(row["total_points"], 50, "只累计积分，不含道具")
+
+    def test_sync_holiday_prize_points_into_checkin_log(self):
+        """手动签到拉回来的元旦 2000 分大奖要正确入库并计入总积分。"""
+        day = utc_day()
+        board = {
+            "period": day[:7],
+            "checkedToday": True,
+            "flips": [{"day": day,
+                       "prize": {"type": "season", "amount": 2000}}],
+            "prizes": [{"at": 1, "type": "season", "amount": 2000}],
+        }
+        row = S.sync_checkin_board(self.db, "u1", board, today=day,
+                                   now=datetime(2027, 1, 1, 10, 24, 41))
+        self.assertIs(row["checked"], True)
+        self.assertEqual(row["reward_type"], "season")
+        self.assertEqual(row["reward_amount"], 2000)
+        self.assertEqual(row["reward_text"], "2,000 分")
+        self.assertEqual(row["points"], 2000)
+        self.assertEqual(row["total_points"], 2000)
 
     def test_auto_checkin_records_time_source_and_preserves_it(self):
         unchecked = make_board(checked=False, extra_days=1)

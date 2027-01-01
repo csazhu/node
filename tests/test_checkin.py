@@ -53,6 +53,39 @@ class TestPureRules(unittest.TestCase):
         self.assertEqual(domain.checkin_summary(None), (None, None))
         self.assertEqual(domain.checkin_summary({}), (0, None), "无 flips 记 0 分")
 
+    def test_holiday_prize_season_points_counted(self):
+        """元旦/节日大奖是 prize:{type:season,amount:2000}，必须算签到积分。"""
+        board = {
+            "period": "2027-01",
+            "checkedToday": True,
+            "flips": [
+                {"day": "2027-01-01", "prize": {"type": "season", "amount": 2000}},
+            ],
+            "prizes": [{"at": 1, "type": "season", "amount": 2000}],
+        }
+        self.assertEqual(domain.checkin_summary(board), (2000, True))
+        self.assertEqual(domain.checkin_today_gain(board, today="2027-01-01"),
+                         ("2,000 分", True))
+        self.assertEqual(domain.checkin_reward(board["flips"][0]),
+                         ("season", 2000, "2,000 分", 2000))
+        app = A.App.__new__(A.App)
+        fields = UIFetchMixin._info_fields(app, {
+            "seasonLevel": 78, "memberLevel": 22, "checkInBoard": board,
+        })
+        self.assertEqual(fields["checkinPoints"], 2000)
+        self.assertIs(fields["checkinToday"], True)
+        self.assertEqual(fields["checkinTodayText"], "2,000 分")
+
+    def test_holiday_prize_member_points_counted(self):
+        board = {"period": "2027-02", "checkedToday": True, "flips": [
+            {"day": "2027-02-06", "prize": {"type": "member", "amount": 100}},
+        ]}
+        self.assertEqual(domain.checkin_summary(board), (100, True))
+        self.assertEqual(domain.checkin_today_gain(board, today="2027-02-06"),
+                         ("100 分", True))
+        self.assertEqual(domain.checkin_reward(board["flips"][0]),
+                         ("member", 100, "100 分", 100))
+
     def test_today_gain_shows_points_when_checked(self):
         board = dict(BOARD, checkedToday=True)
         board["flips"] = BOARD["flips"] + [
@@ -129,6 +162,21 @@ class TestOverviewCardRows(unittest.TestCase):
             "points": cells[1][1].cget("text"),
             "warn": cells[1][2].cget("text"),
         }
+
+    def test_card_shows_holiday_prize_points_after_manual_checkin(self):
+        """2027-01 元旦第 1 次签到是大奖 2000 分：手动签到后不能显示 0。"""
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        board = {
+            "period": today[:7],
+            "checkedToday": True,
+            "flips": [{"day": today, "prize": {"type": "season", "amount": 2000}}],
+            "prizes": [{"at": 1, "type": "season", "amount": 2000}],
+        }
+        self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22,
+                                "checkInBoard": board})
+        texts = self._slot_texts()
+        self.assertEqual(texts["points"], "签到积分 2,000")
+        self.assertEqual(texts["warn"], "今日 2,000 分")
 
     def test_card_shows_level_and_checkin_points(self):
         self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22,
