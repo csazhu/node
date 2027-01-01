@@ -34,6 +34,34 @@ class TestTodayPointsStorage(unittest.TestCase):
     def test_empty_day_returns_zero(self):
         self.assertEqual(storage.today_points(self.db, "u1"), 0)
         self.assertEqual(storage.yesterday_points(self.db, "u1"), 0)
+        self.assertEqual(storage.today_tasks(self.db, "u1"), 0)
+        self.assertEqual(storage.yesterday_tasks(self.db, "u1"), 0)
+
+    def test_task_bonus_log_and_daily_task_count(self):
+        """带任务奖励的对局按任务分落 task_bonus_log，按游戏日统计次数。"""
+        # 与 tests/test_efficiency 同款：N8 胜、600 秒、bp=160 含 100 任务奖励
+        bonus_match = {
+            "endedAt": self.today + "T04:00:00Z", "battlePoints": 160,
+            "durationSec": 600, "win": True, "kills": 100, "deaths": 0,
+            "assists": 0, "heroDamage": 0, "damageTaken": 0, "healing": 0,
+            "towerKills": 0, "stuns": 0, "difficulty": 8,
+        }
+        plain_match = dict(bonus_match, endedAt=self.today + "T05:00:00Z",
+                           battlePoints=60)
+        storage.upsert_matches(self.db, "u1", [bonus_match, plain_match])
+        storage.upsert_matches(self.db, "u2", [bonus_match])
+        self.assertEqual(storage.today_tasks(self.db, "u1", self.today), 1)
+        self.assertEqual(storage.today_tasks(self.db, "u2", self.today), 1,
+                         "按 uid 隔离")
+        with storage.connect(self.db) as conn:
+            rows = conn.execute(
+                "SELECT user_id, ended_at, task_bonus, game_date FROM task_bonus_log "
+                "WHERE user_id='u1' ORDER BY ended_at").fetchall()
+        self.assertEqual([(r["task_bonus"], r["game_date"]) for r in rows],
+                         [(100, self.today), (0, self.today)])
+        # 回填幂等：重复跑结果不变
+        self.assertEqual(storage.backfill_task_bonus(self.db), 3)
+        self.assertEqual(storage.today_tasks(self.db, "u1", self.today), 1)
 
     def test_sums_only_today_and_own_uid(self):
         now = _utc_now()
@@ -82,23 +110,44 @@ class TestTodayPointsCard(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def _labels(self):
-        return self.app._card_slots[0][2][3], self.app._card_slots[0][2][4]
+        return self.app._card_slots[0][2][3], self.app._card_slots[0][2][6]
 
     def test_card_shows_two_gain_lines_beside_level(self):
         self.app._on_data_info({"seasonLevel": 78, "memberLevel": 22})
         uid = self.app.identities[0]["uid"]
         self.app.today_points[uid] = 2633
         self.app.yesterday_points[uid] = 1800
+        self.app.today_tasks[uid] = 1
+        self.app.yesterday_tasks[uid] = 2
         self.app._render_cards(force=True)
         today, yesterday = self._labels()
+        cells = self.app._card_slots[0][2]
         self.assertEqual(today.cget("text"), "今日获得 2,633")
+        self.assertEqual(cells[4].cget("text"), "任务 1 次")
+        self.assertEqual(cells[5].cget("text"), "还差 2 次")
+        self.assertEqual(cells[5].cget("style"), "CardAlert.TLabel")
         self.assertEqual(yesterday.cget("text"), "昨日获得 1,800")
+        self.assertEqual(cells[7].cget("text"), "任务 2 次")
+        self.assertIn(cells[7].cget("style"), ("CardSub.TLabel", "CardSubSelf.TLabel"))
         self.assertIn(today.cget("style"), ("CardSub.TLabel", "CardSubSelf.TLabel"))
         self.assertIn(yesterday.cget("style"), ("CardSub.TLabel", "CardSubSelf.TLabel"))
         self.assertIn("(自己)", self.app._card_slots[0][2][0].cget("text"))
         # 两行小字是上下堆叠，不是同一行并排
         today.update_idletasks()
-        self.assertLess(today.winfo_y() + today.winfo_height(), yesterday.winfo_y() + 2)
+        self.assertLess(today.master.winfo_y(), yesterday.master.winfo_y())
+
+    def test_task_done_is_gray_and_unfinished_is_red_enlarged(self):
+        uid = self.app.identities[0]["uid"]
+        self.app.today_tasks[uid] = 3
+        self.app._render_cards(force=True)
+        cells = self.app._card_slots[0][2]
+        self.assertEqual(cells[4].cget("text"), "任务 3 次")
+        self.assertEqual(cells[4].cget("style"), "CardIdle.TLabel")
+        self.assertIn(cells[5].cget("style"), ("CardIdle.TLabel",))
+        style = A.ttk.Style()
+        self.assertEqual(style.lookup("CardAlert.TLabel", "foreground"),
+                         A.DANGER)
+        self.assertIn("11", str(style.lookup("CardAlert.TLabel", "font")))
 
     def test_unchanged_gains_do_not_redraw(self):
         uid = self.app.identities[0]["uid"]
@@ -124,6 +173,8 @@ class TestTodayPointsCard(unittest.TestCase):
         self.app._refresh_from_db(force=True)
         self.assertEqual(self.app.today_points[uid], 1450)
         self.assertEqual(self.app.yesterday_points[uid], 900)
+        self.assertEqual(self.app.today_tasks[uid], 0)
+        self.assertEqual(self.app.yesterday_tasks[uid], 0)
         self.assertEqual(self._labels()[0].cget("text"), "今日获得 1,450")
         self.assertEqual(self._labels()[1].cget("text"), "昨日获得 900")
 

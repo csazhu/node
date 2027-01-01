@@ -73,8 +73,17 @@ SORT_KEYS = {
 # 所以 battlePoints = matchPoints + taskBonus，taskBonus ∈ {0, 60, 80, 100}。
 DIFFICULTY_MULT = {1: 1.2, 2: 1.4, 3: 1.6, 4: 1.8, 5: 2.0, 6: 2.2, 7: 2.3, 8: 2.4}
 TASK_BONUS_CHOICES = (0, 60, 80, 100)
+# 每日任务奖励每天最多结算 3 场（与游戏每日任务上限一致，库内实测每天 ≤3 场）
+TASK_DAILY_MAX = 3
 # 组队行为分倍率：1.1 / 1.0 / 0.8 / 0.5（单排恒为 1.0）
 CONDUCT_MULTS = (1.1, 1.0, 0.8, 0.5)
+
+
+def daily_task_progress(count, max_count=TASK_DAILY_MAX):
+    """按当日已拿任务奖励的场次算进度，返回 (已做次数, 还差次数, 是否做完)。"""
+    n = max(0, int(count or 0))
+    done = n >= max_count
+    return n, (0 if done else max_count - n), done
 
 
 def _js_round(x):

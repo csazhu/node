@@ -750,6 +750,8 @@ class UIFetchMixin:
                 # 今日/昨日获得的勇士积分（按游戏日口径，界面只读库）
                 self.today_points[uid] = storage.today_points(self.db_path, uid)
                 self.yesterday_points[uid] = storage.yesterday_points(self.db_path, uid)
+                self.today_tasks[uid] = storage.today_tasks(self.db_path, uid)
+                self.yesterday_tasks[uid] = storage.yesterday_tasks(self.db_path, uid)
                 matches = storage.fetch_matches(self.db_path, uid)
                 part_rows, _, avg = self.fetcher.derive_rows_days({"matches": matches})
                 for r in part_rows:

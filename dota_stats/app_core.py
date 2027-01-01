@@ -77,6 +77,9 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
         # 每人今日/昨日获得的勇士积分（按 uid，从本地库读；独立于 profile 以免影响比对）
         self.today_points = {}
         self.yesterday_points = {}
+        # 每人今日/昨日完成每日任务的次数（来自 task_bonus_log 表）
+        self.today_tasks = {}
+        self.yesterday_tasks = {}
         self._card_signature = None
         self.member_open = True
         # 战绩表排序：0=原始顺序 / 1=升序 / 2=降序
@@ -142,6 +145,8 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
         # 启动即按最新公式把库内全部对局重推一遍组队判定并回填（幂等、毫秒级）。
         # 放在 init_db 之后、读库之前，界面读到的永远是本次公式的结果。
         storage.backfill_party(self.db_path)
+        # 任务分明细同样按最新公式全量回填 task_bonus_log（幂等）
+        storage.backfill_task_bonus(self.db_path)
         # 多人身份：自己 + 已导入伙伴；profiles / fetchers / 快照都按 uid 分桶
         # 身份文件放在本地库同目录：测试用临时 dbPath 时就不会污染真实目录
         self.APP_DIR = os.path.dirname(os.path.abspath(self.db_path))

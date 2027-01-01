@@ -47,6 +47,12 @@ class TestTaskBonus(unittest.TestCase):
         self.assertEqual(domain.task_bonus(match(), 600, 0), 0)
         self.assertEqual(domain.task_bonus(match(), 600, 77), 0)
 
+    def test_daily_task_progress(self):
+        self.assertEqual(domain.daily_task_progress(0), (0, 3, False))
+        self.assertEqual(domain.daily_task_progress(1), (1, 2, False))
+        self.assertEqual(domain.daily_task_progress(3), (3, 0, True))
+        self.assertEqual(domain.daily_task_progress(4), (4, 0, True))
+
     def test_efficiency_deducts_task_bonus(self):
         self.assertAlmostEqual(domain.match_efficiency(160, 100, 600), 360.0)
         self.assertAlmostEqual(domain.match_efficiency(120, 60, 1800), 120.0)

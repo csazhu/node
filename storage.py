@@ -97,6 +97,20 @@ CREATE TABLE IF NOT EXISTS member_checkin_log (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_member_checkin_user_day
     ON member_checkin_log(user_id, day);
+-- 每日任务奖励明细：每场对局反推出的任务分（0 / 60 / 80 / 100）落表，
+-- 概览卡「任务 x 次」按 (user_id, game_date) 统计 task_bonus>0 的场次。
+-- 主键 (user_id, ended_at) 与 matches 唯一键同口径，重复写入幂等。
+CREATE TABLE IF NOT EXISTS task_bonus_log (
+    user_id     TEXT    NOT NULL,
+    ended_at    TEXT    NOT NULL,
+    game_date   TEXT    NOT NULL,
+    task_bonus  INTEGER NOT NULL DEFAULT 0,
+    source      TEXT    NOT NULL DEFAULT '',
+    computed_at TEXT    NOT NULL DEFAULT '',
+    PRIMARY KEY (user_id, ended_at)
+);
+CREATE INDEX IF NOT EXISTS idx_task_bonus_user_date
+    ON task_bonus_log(user_id, game_date);
 """
 
 
@@ -180,6 +194,53 @@ def backfill_party(db_path):
     return updated
 
 
+def _task_bonus_of(match, sec, bp):
+    """按 domain.task_bonus 算单场任务奖励；异常数据保守按 0。"""
+    try:
+        return int(task_bonus(match, int(sec or 0), int(bp or 0)) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _write_task_bonus(conn, user_id, ended_at, game_date, bonus, source, stamp):
+    conn.execute(
+        "INSERT INTO task_bonus_log(user_id, ended_at, game_date, task_bonus, "
+        "source, computed_at) VALUES (?,?,?,?,?,?) "
+        "ON CONFLICT(user_id, ended_at) DO UPDATE SET game_date=excluded.game_date, "
+        "task_bonus=excluded.task_bonus, source=excluded.source, "
+        "computed_at=excluded.computed_at",
+        (str(user_id), str(ended_at), str(game_date), int(bonus),
+         str(source or ""), stamp),
+    )
+
+
+def backfill_task_bonus(db_path):
+    """按最新公式把库内全部对局的任务分重算一遍，落到 task_bonus_log。
+
+    幂等、毫秒级，启动时在 init_db 之后调用；公式一改重跑即可整体刷新。
+    返回写入的行数。
+    """
+    init_db(db_path)
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT user_id, ended_at, game_date, duration_sec, battle_points, raw_json "
+            "FROM matches"
+        ).fetchall()
+        written = 0
+        for uid, ended, date, sec, bp, raw in rows:
+            try:
+                m = json.loads(raw)
+            except (TypeError, ValueError):
+                m = {}
+            if not isinstance(m, dict):
+                m = {}
+            bonus = _task_bonus_of(m, sec, bp)
+            _write_task_bonus(conn, uid, ended, date, bonus, "backfill", stamp)
+            written += 1
+    return written
+
+
 def game_date_of(utc_str, tz_offset=8, start_hour=8):
     """与 app.get_game_date 同口径：按 start_hour 点为界划分游戏日。"""
     dt = datetime.fromisoformat(str(utc_str).replace("Z", "+00:00")).astimezone(
@@ -200,6 +261,7 @@ def upsert_matches(db_path, user_id, matches, tz_offset=8, start_hour=8):
     if not matches:
         return 0
     inserted = 0
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with connect(db_path) as conn:
         for m in matches:
             ended = m.get("endedAt")
@@ -207,6 +269,8 @@ def upsert_matches(db_path, user_id, matches, tz_offset=8, start_hour=8):
                 continue
             date = game_date_of(ended, tz_offset, start_hour)
             party, cm, src = _party_fields(m)
+            sec = int(m.get("durationSec") or 0)
+            bp = int(m.get("battlePoints") or 0)
             cur = conn.execute(
                 "INSERT OR IGNORE INTO matches "
                 "(user_id, ended_at, game_date, game_month, duration_sec, "
@@ -214,14 +278,20 @@ def upsert_matches(db_path, user_id, matches, tz_offset=8, start_hour=8):
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     str(user_id), str(ended), date, date[:7],
-                    int(m.get("durationSec") or 0),
-                    int(m.get("battlePoints") or 0),
+                    sec, bp,
                     1 if m.get("win") else 0,
                     party, cm, src,
                     json.dumps(m, ensure_ascii=False, separators=(",", ":")),
                 ),
             )
-            inserted += max(0, cur.rowcount)
+            row_added = max(0, cur.rowcount)
+            inserted += row_added
+            if row_added:
+                # 新对局同步写入任务分表；老数据由启动/运维的 backfill 补齐
+                _write_task_bonus(
+                    conn, user_id, ended, date,
+                    _task_bonus_of(m, sec, bp), "sync", stamp,
+                )
     return inserted
 
 
@@ -368,6 +438,31 @@ def yesterday_points(db_path, user_id, game_date=None):
     y, m, d = (int(v) for v in today.split("-"))
     day = (date(y, m, d) - timedelta(days=1)).isoformat()
     return today_points(db_path, user_id, day)
+
+
+def task_count_on(db_path, user_id, game_date):
+    """某玩家某游戏日拿到每日任务奖励的场次（task_bonus_log 里 >0 的条数）。"""
+    with connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM task_bonus_log "
+            "WHERE user_id=? AND game_date=? AND task_bonus>0",
+            (str(user_id), str(game_date)),
+        ).fetchone()
+    return int(row[0] or 0)
+
+
+def today_tasks(db_path, user_id, game_date=None):
+    """某玩家今日（游戏日口径）完成每日任务的次数；无记录返回 0。"""
+    day = game_date or game_date_of(datetime.now(timezone.utc).isoformat())
+    return task_count_on(db_path, user_id, day)
+
+
+def yesterday_tasks(db_path, user_id, game_date=None):
+    """某玩家昨日（游戏日口径）完成每日任务的次数；无记录返回 0。"""
+    today = game_date or game_date_of(datetime.now(timezone.utc).isoformat())
+    y, m, d = (int(v) for v in today.split("-"))
+    day = (date(y, m, d) - timedelta(days=1)).isoformat()
+    return task_count_on(db_path, user_id, day)
 
 
 def _range_start(db_path, user_id, days):

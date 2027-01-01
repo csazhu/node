@@ -4,7 +4,7 @@ import math
 import tkinter as tk
 from tkinter import ttk
 from datetime import datetime, timedelta
-from .domain import MEMBER_BASE, MEMBER_STEP, SORT_KEYS, WARRIOR_BASE, WARRIOR_STEP, fmt_duration, fmt_gap, level_cum, level_from_exp, member_checkin_text
+from .domain import MEMBER_BASE, MEMBER_STEP, SORT_KEYS, WARRIOR_BASE, WARRIOR_STEP, daily_task_progress, fmt_duration, fmt_gap, level_cum, level_from_exp, member_checkin_text
 from .identity import ALL_DATES, ALL_PEOPLE
 from .ui_build import ALL_DIFF, DIFF_LEVELS, PARTY_ALL, RECENT_ALL_DIFF
 from .theme import ACCENT, ACCENT_SOFT, BG, BTN_HOVER, DANGER, FONT_NUM, FONT_UI, LINE, MUTED, PANEL, PANEL_SOFT, S2, SELF_ROW_BG, SELF_ROW_BG_ALT, TEXT
@@ -472,7 +472,8 @@ class UIRenderMixin:
              p.get("checkinPoints"), p.get("checkinToday"), p.get("checkinTodayText"),
              p.get("checkinFull"),
              p.get("matchCount"), p.get("winCount"),
-             self.today_points.get(uid), self.yesterday_points.get(uid))
+             self.today_points.get(uid), self.yesterday_points.get(uid),
+             self.today_tasks.get(uid), self.yesterday_tasks.get(uid))
             for uid, p in self.profiles.items()
         )
         if not force and sig == self._card_signature:
@@ -519,6 +520,27 @@ class UIRenderMixin:
             yesterday_text = (
                 f"昨日获得 {yesterday_pts:,}" if yesterday_pts is not None else EMPTY
             )
+            # 每日任务次数：今日已做完灰字，未做完「还差 x 次」红色放大；昨日只灰字报次数
+            today_cnt = self.today_tasks.get(uid)
+            yday_cnt = self.yesterday_tasks.get(uid)
+            if today_cnt is None:
+                task_text, task_style, remain_text, remain_style = (
+                    EMPTY, "CardSub.TLabel", EMPTY, "CardAlert.TLabel")
+            else:
+                n, remain, done = daily_task_progress(today_cnt)
+                task_text = f"任务 {n} 次"
+                if done:
+                    task_style = "CardIdle.TLabel"
+                    remain_text = "还差 0 次"
+                    remain_style = "CardIdle.TLabel"
+                else:
+                    task_style = "CardSub.TLabel"
+                    remain_text = f"还差 {remain} 次"
+                    remain_style = "CardAlert.TLabel"
+            if yday_cnt is None:
+                yday_task_text = EMPTY
+            else:
+                yday_task_text = f"任务 {int(yday_cnt)} 次"
             if p.get("seasonLevel") is not None:
                 # 等级后带成员名：方便只截这一小格也能看出是谁的等级
                 cells[2][0].config(
@@ -536,7 +558,10 @@ class UIRenderMixin:
                 cells[2][1].config(text=EMPTY)
                 cells[2][2].config(text="")
             cells[2][3].config(text=today_text)
-            cells[2][4].config(text=yesterday_text)
+            cells[2][4].config(text=task_text, style=task_style)
+            cells[2][5].config(text=remain_text, style=remain_style)
+            cells[2][6].config(text=yesterday_text)
+            cells[2][7].config(text=yday_task_text)
             # 3 会员等级 + 距下一级（同款放大）+ 主行右侧「有效期至 YYYY-MM-DD」
             expire = p.get("memberExpire")
             expire_text = (
