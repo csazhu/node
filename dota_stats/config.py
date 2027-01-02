@@ -39,7 +39,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.4.1"
+APP_VERSION = "1.4.2"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -64,6 +64,11 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.4.2", "date": "2027-01-03", "items": [
+        "右上角新增「主题」按钮：保留原黑灰主题，新增白板浅色主题（GitHub Primer Light 配色），点击即时切换并保存到本地 SQLite，下次打开自动沿用",
+        "白板主题独立警告色并校验文字对比度，警告提醒不再跟着主按钮变蓝；黑灰主题保持原配色不变",
+        "加强整体界面四大区域（顶栏 / 概览卡 / 左侧统计 / 右侧战绩）外框为 2px 高对比实线，分区边界更清楚，深浅主题自动跟随换色",
+    ]},
     {"version": "1.4.1", "date": "2027-01-02", "items": [
         "点击概览卡「任务 x 次」打开每日任务窗口：按成员自己的账号拉取今日 1/2/3 星候选任务、奖励分与今日已完成任务",
         "每日任务窗口新增任务日历：可按月切换，每天显示「任务 x 次」，3 次灰字、0/1/2 次红色加粗，数据来自本地 SQLite task_bonus_log",

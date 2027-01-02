@@ -1,8 +1,17 @@
 {
-  "version": "1.4.1",
+  "version": "1.4.2",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.4.2",
+      "date": "2027-01-03",
+      "items": [
+        "右上角新增「主题」按钮：保留原黑灰主题，新增白板浅色主题（GitHub Primer Light 配色），点击即时切换并保存到本地 SQLite，下次打开自动沿用",
+        "白板主题独立警告色并校验文字对比度，警告提醒不再跟着主按钮变蓝；黑灰主题保持原配色不变",
+        "加强整体界面四大区域（顶栏 / 概览卡 / 左侧统计 / 右侧战绩）外框为 2px 高对比实线，分区边界更清楚，深浅主题自动跟随换色"
+      ]
+    },
     {
       "version": "1.4.1",
       "date": "2027-01-02",
