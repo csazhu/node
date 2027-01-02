@@ -36,28 +36,28 @@ BTN_PRESSED = "#343b55"
 BADGE_ALERT_BG = "#3a2430"     # 有新版本时徽章的暗红底
 BADGE_ALERT_HOVER = "#4d2c3a"
 
-# ================= 属性对比表（浅色，1:1 还原官网加点表配色） =================
-# 取值方式：对官网表格截图逐像素取样后取众数，避免凭感觉调色导致偏色。
-# 黄色 = 即时生效组，粉色 = 逐级成长组，橙色 = 额外技能点，绿色 = 满级 8。
-SHEET_BG = "#f5f6f8"          # 窗口底（表格周围）
-SHEET_CELL = "#ffffff"        # 普通单元格 / 未加点
-SHEET_GRID = "#000000"        # 网格线：原表就是纯黑细线
-SHEET_TEXT = "#202124"        # 表头成员名等中性深字
-SHEET_MUTED = "#5f6368"       # 说明文字
-SHEET_HEAD_NAME_BG = "#9fdbf7"  # 「属性名称」表头浅蓝底
-SHEET_HEAD_NAME_FG = "#3e75c8"  # 表头蓝字
-SHEET_BAND_YELLOW_BG = "#ffff54"
-SHEET_BAND_YELLOW_FG = "#3f8f8f"
-SHEET_BAND_PINK_BG = "#f8cbc8"
-SHEET_BAND_PINK_FG = "#5b9bd5"
-SHEET_BAND_ORANGE_BG = "#f6c344"
-SHEET_BAND_ORANGE_FG = "#3f8f8f"
-SHEET_FULL_BG = "#a0d063"     # 满级 8 的绿底
-SHEET_TOTAL_FG = "#a83e39"    # 「合计：」红字
-SHEET_BTN_BG = "#e8eaed"
-SHEET_BTN_HOVER = "#dadce0"
-# 三列数值各自的颜色：SNiper 红 / 猪猪 紫 / 归海 蓝（按列顺序循环）
-PERSON_COLORS = ("#b0432b", "#75509b", "#33528c")
+# ================= 属性对比表（深色墨蓝主题 + 语义分带） =================
+# 暗色界面下不再用官网白底表格：普通格与窗口统一为墨蓝深色面，
+# 保留黄色 = 即时生效组、粉色 = 逐级成长组、橙色 = 额外技能点、绿色 = 满级 8。
+SHEET_BG = BG                     # 窗口底（表格周围）
+SHEET_CELL = PANEL                # 普通单元格 / 未加点：与主界面表格同款深墨蓝
+SHEET_GRID = LINE                 # 1px 网格线
+SHEET_TEXT = TEXT                 # 标题 / 主文字
+SHEET_MUTED = MUTED               # 说明文字
+SHEET_HEAD_NAME_BG = ACCENT_SOFT  # 「属性名称」表头深紫底
+SHEET_HEAD_NAME_FG = ACCENT       # 表头琥珀字
+SHEET_BAND_YELLOW_BG = "#3f3428"  # 即时生效组：深金底
+SHEET_BAND_YELLOW_FG = "#f2c57c"
+SHEET_BAND_PINK_BG = "#3a2430"    # 逐级成长组：暗玫红底
+SHEET_BAND_PINK_FG = "#f5a9b8"
+SHEET_BAND_ORANGE_BG = "#4a3324"  # 额外技能点：深橙底
+SHEET_BAND_ORANGE_FG = "#e0af68"
+SHEET_FULL_BG = "#2f4a34"         # 满级 8 的深绿底
+SHEET_TOTAL_FG = DANGER           # 「合计：」红字
+SHEET_BTN_BG = PANEL_SOFT
+SHEET_BTN_HOVER = BTN_HOVER
+# 三列数值各自的颜色（暗底亮色版）：SNiper 红 / 猪猪 紫 / 归海 蓝（按列顺序循环）
+PERSON_COLORS = ("#f7768e", "#c792ea", "#82aaff")
 
 # 排版与间距 token：统一字体族、3 级字号、8pt 基准网格
 FONT_UI = "Microsoft YaHei UI"

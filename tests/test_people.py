@@ -199,7 +199,7 @@ class TestPeopleGui(unittest.TestCase):
                 "kills": 1, "deaths": 2, "assists": 3, "who": "自己"}
 
     def test_property_window_lays_out_all_properties_in_one_table(self):
-        """属性窗口按官网原表平铺：26 行一张表，浅色配色，末尾带合计行。"""
+        """属性窗口按原表结构平铺：26 行一张表，深色配色，末尾带合计行。"""
         self.app._show_property_window()
         win = self.app._property_window
         self.assertEqual(len(win.property_rows), len(properties.PROPERTY_ROWS))
@@ -250,7 +250,7 @@ class TestPeopleGui(unittest.TestCase):
                                "内容宽度不足以容纳全部列，最右列会被截断")
 
     def test_property_window_uses_sheet_palette(self):
-        """配色 1:1 还原官网表：黄/粉分带 + 满级绿底，数字用各列主色。"""
+        """深色属性表：墨蓝底 + 黄/粉分带 + 满级深绿底，数字用亮色主色且无白底。"""
         from dota_stats import theme
         self.app._show_property_window()
         win = self.app._property_window
@@ -258,8 +258,20 @@ class TestPeopleGui(unittest.TestCase):
         # 名称格底色落在黄带上（单元格 Frame 是格子，外层才是网格线）
         self.assertEqual(first["band"], "yellow")
         self.assertEqual(first["values"][0].master.cget("bg"), theme.SHEET_GRID)
-        # 未加点空格用白底，满级用绿底
+        # 普通/未加点格用深墨蓝底（不能是白底），满级用深绿底
         self.assertEqual(win.property_rows[0]["values"][0].cget("bg"), theme.SHEET_CELL)
+        self.assertEqual(win.cget("bg"), theme.BG)
+        def lum(color):
+            color = str(color).lstrip("#")
+            r, g, b = (int(color[i:i + 2], 16) / 255 for i in (0, 2, 4))
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        self.assertLess(lum(theme.SHEET_CELL), 0.2, "属性格不能再用白底")
+        self.assertLess(lum(theme.SHEET_BG), 0.2, "窗口底不能再用灰白底")
+        # 所有普通单元格都不应是近白色
+        for row in win.property_rows:
+            for cell in row["values"]:
+                if cell.cget("bg") == theme.SHEET_CELL:
+                    self.assertLess(lum(cell.cget("bg")), 0.2)
         uid = self.app.identities[0]["uid"]
         storage.save_snapshot(self.app.db_path, uid, "info", json.dumps(
             {"properties": [{"name": "property_lifesteal", "level": 8}]}))
@@ -307,7 +319,7 @@ class TestPeopleGui(unittest.TestCase):
             win.destroy()
 
     def test_property_window_full_level_uses_unified_highlight(self):
-        """满级 8 统一用绿底（SHEET_FULL_BG），非满级不套用。"""
+        """满级 8 统一用深绿底（SHEET_FULL_BG），非满级不套用。"""
         from dota_stats import theme
         uid = self.app.identities[0]["uid"]
         full = "property_cooldown_percentage"

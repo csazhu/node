@@ -59,6 +59,21 @@ from .theme import (
 from .updater import new_changelog_entries
 
 
+def _apply_dark_titlebar(window):
+    """Windows 10/11 启用深色标题栏（Toplevel 同样处理），失败静默跳过。"""
+    try:
+        import ctypes
+        window.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(window.winfo_id()) or window.winfo_id()
+        for attr in (20, 19):
+            value = ctypes.c_int(1)
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, attr, ctypes.byref(value), ctypes.sizeof(value)) == 0:
+                break
+    except Exception:
+        pass
+
+
 class ChangelogWindow(tk.Toplevel):
     """深色卡片式只读窗口：高度随内容收缩，按钮常驻底部，滚动条按需出现。"""
 
@@ -551,7 +566,8 @@ class PropertyWindow(tk.Toplevel):
         tk.Button(
             head, text="刷新数据", command=self._refresh, font=(FONT_UI, 9),
             bg=SHEET_BTN_BG, fg=SHEET_TEXT, activebackground=SHEET_BTN_HOVER,
-            relief="flat", bd=0, padx=10, pady=4, cursor="hand2",
+            activeforeground=SHEET_TEXT, relief="flat", bd=0, padx=10, pady=4,
+            cursor="hand2",
         ).pack(side="right")
         tk.Label(
             head, text="绿底 = 满级 8 · 合计 = 已加点数总和", bg=SHEET_BG,
@@ -562,9 +578,8 @@ class PropertyWindow(tk.Toplevel):
         body.pack(fill="both", expand=True, padx=S4, pady=(0, S2))
         self.canvas = tk.Canvas(body, bg=SHEET_BG, highlightthickness=0)
         self.canvas.pack(side="left", fill="both", expand=True)
-        sb = tk.Scrollbar(body, orient="vertical", command=self.canvas.yview,
-                          bg=SHEET_BTN_BG, troughcolor=SHEET_BG, activebackground=SHEET_BTN_HOVER,
-                          highlightthickness=0, width=10)
+        sb = ttk.Scrollbar(body, orient="vertical", command=self.canvas.yview,
+                           style="Dark.Vertical.TScrollbar")
         sb.pack(side="right", fill="y")
         self.canvas.configure(yscrollcommand=sb.set)
         # 滚轮必须绑在 Toplevel 层并返回 break：主窗口用 bind_all 处理滚轮，
@@ -590,13 +605,16 @@ class PropertyWindow(tk.Toplevel):
         tk.Button(
             bar, text="关闭", command=self.destroy, font=(FONT_UI, 10),
             bg=SHEET_BTN_BG, fg=SHEET_TEXT, activebackground=SHEET_BTN_HOVER,
-            relief="flat", bd=0, padx=16, pady=5, cursor="hand2",
+            activeforeground=SHEET_TEXT, relief="flat", bd=0, padx=16, pady=5,
+            cursor="hand2",
         ).pack(side="right")
 
         # 保留给测试与外部读取的两份结构：分组标题与逐行单元格
         self.group_labels = []
         self.property_rows = []
         self._reload()
+        _apply_dark_titlebar(self)
+        self.after(50, lambda: _apply_dark_titlebar(self))
 
     def _on_mousewheel(self, event):
         self.canvas.yview_scroll(-3 if event.delta > 0 else 3, "units")
@@ -656,7 +674,7 @@ class PropertyWindow(tk.Toplevel):
         # 合计行都是它的 row，列宽由一次 columnconfigure 决定，任何一行都不会
         # 因文字长短把某一列撑歪（R072）。
         row_idx = 0
-        # 表头：属性名称（浅蓝底蓝字）+ 各成员（白底、各自主色、加粗）
+        # 表头：属性名称（深紫底琥珀字）+ 各成员（深墨蓝底、各自主色、加粗）
         for c in range(col_count):
             if c == 0:
                 bg, fg, text = SHEET_HEAD_NAME_BG, SHEET_HEAD_NAME_FG, "属性名称"
@@ -689,7 +707,7 @@ class PropertyWindow(tk.Toplevel):
                 else:
                     text = str(level) if level else ""
                 filled = level >= PROPERTY_MAX_LEVEL
-                # 满级只换绿底，数字仍用各列自己的颜色：与官网表一致
+                # 满级只换深绿底，数字仍用各列自己的颜色
                 cell_bg = SHEET_FULL_BG if filled else SHEET_CELL
                 cell_fg = PERSON_COLORS[(j - 1) % len(PERSON_COLORS)]
                 cell = self._grid_cell(row_idx, j, text, cell_bg, cell_fg,
