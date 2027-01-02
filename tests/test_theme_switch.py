@@ -60,7 +60,14 @@ class TestThemeSwitch(unittest.TestCase):
         def lum(hex_color):
             h = hex_color.lstrip("#")
             r, g, b = (int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+            r, g, b = (x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4
+                       for x in (r, g, b))
             return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        def contrast(a, b):
+            la, lb = lum(a), lum(b)
+            hi, lo = max(la, lb), min(la, lb)
+            return (hi + 0.05) / (lo + 0.05)
 
         self.assertLess(lum(dark["BG"]), 0.2)
         self.assertGreater(lum(light["BG"]), 0.8)
@@ -70,6 +77,18 @@ class TestThemeSwitch(unittest.TestCase):
         self.assertEqual(dark["BG"], "#16161e")
         self.assertEqual(dark["PANEL"], "#1a1b26")
         self.assertEqual(dark["ACCENT"], "#e0af68")
+        # 白板主题：正文/次要/三级文字在各级浅色表面上都要满足 WCAG AA
+        for surface in ("BG", "PANEL", "PANEL_SOFT", "SELF_ROW_BG"):
+            self.assertGreaterEqual(contrast(light["TEXT"], light[surface]), 4.5, surface)
+        for fg in ("MUTED", "FAINT"):
+            for surface in ("BG", "PANEL", "PANEL_SOFT"):
+                self.assertGreaterEqual(contrast(light[fg], light[surface]), 4.5,
+                                        f"{fg} on {surface}")
+        for fg in ("ACCENT", "SUCCESS", "FULL", "DANGER", "WARN"):
+            self.assertGreaterEqual(contrast(light[fg], light["PANEL"]), 4.5, fg)
+        # 未签到等待办提醒在白板里用琥珀警告色，不能跟着主按钮变蓝
+        self.assertNotEqual(light["WARN"], light["ACCENT"])
+        self.assertEqual(dark["WARN"], dark["ACCENT"])
 
     def test_toggle_recolors_widgets_windows_and_persists(self):
         root, app = self._make_app()
@@ -96,6 +115,7 @@ class TestThemeSwitch(unittest.TestCase):
         self.assertEqual(app.btn_theme.cget("text"), "主题：白板")
         self.assertEqual(str(style.lookup("SoftResult.TLabel", "background")), light["PANEL"])
         self.assertEqual(str(style.lookup("SoftResult.TLabel", "foreground")), light["TEXT"])
+        self.assertEqual(str(style.lookup("CardWarn.TLabel", "foreground")), light["WARN"])
         self.assertEqual(str(style.lookup("Treeview", "background")), light["PANEL"])
         self.assertEqual(str(app.tree.tag_configure("odd", "background")), light["PANEL"])
         self.assertEqual(str(app.tree.tag_configure("self_odd", "background")),

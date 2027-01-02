@@ -380,7 +380,7 @@ class TestMemberCheckinCard(unittest.TestCase):
         self.assertEqual(cells[4].cget("style"), "CardWarn.TLabel")
         style = A.ttk.Style(self.root)
         self.assertEqual(
-            str(style.lookup("CardWarn.TLabel", "foreground")), theme.ACCENT)
+            str(style.lookup("CardWarn.TLabel", "foreground")), theme.WARN)
         # 自动领取成功落库后再推送最新资料，界面立即更新会员相关文字
         S.mark_member_claim(self.app.db_path, SELF_UID, utc_day(),
                             daily_point=100, source="auto")

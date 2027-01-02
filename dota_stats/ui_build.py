@@ -6,7 +6,7 @@ import storage
 from .config import PREF_THEME
 from . import theme as _theme
 from .identity import ALL_DATES, ALL_PEOPLE
-from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, FULL, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _divider
+from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, FULL, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, WARN, _divider
 
 
 # 战绩表里「排名 / 玩家 / 难度 / 组队」四列统一宽度：内容都短（1~2 位数字、2~4 字
@@ -63,8 +63,9 @@ class UIBuildMixin:
         # 与旁边 9 号灰字形成 2 倍级差，扫一眼就能抓到还差多少。
         style.configure("CardSubNum.TLabel", background=PANEL, foreground=FULL,
                         font=(FONT_NUM, 18, "bold"))
-        # 未签到提醒：琥珀黄加粗小字，比副行灰字醒目但不用报错红（不是故障）
-        style.configure("CardWarn.TLabel", background=PANEL, foreground=ACCENT,
+        # 未签到提醒：琥珀色加粗小字，比副行灰字醒目但不用报错红（不是故障）；
+        # 深色沿用原琥珀 ACCENT，浅色用独立 WARN，避免警告跟着主按钮变蓝。
+        style.configure("CardWarn.TLabel", background=PANEL, foreground=WARN,
                         font=(FONT_UI, 9, "bold"))
         # 今日已签到：同字号绿色，与「今日未签到」黄字成对，一眼区分完成/待办
         style.configure("CardDone.TLabel", background=PANEL, foreground=SUCCESS,

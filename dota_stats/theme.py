@@ -35,6 +35,7 @@ DARK_THEME = {
     "FULL": "#f2c57c",        # 满级/缺口高亮字：柔和琥珀金，三人统一
     "FULL_BG": "#3f3428",     # 满级单元格底色：深金，和亮字成对，一眼可辨
     "DANGER": "#f7768e",
+    "WARN": "#e0af68",        # 待办/未签到提醒（深色沿用原琥珀强调色）
     "GOLD": "#e0af68",
     # 控件状态
     "BTN_HOVER": "#2a2f44",
@@ -63,48 +64,54 @@ DARK_THEME = {
 }
 
 LIGHT_THEME = {
-    # 白板浅色：干净白底 + 墨色文字 + 蓝色标记笔强调
-    "BG": "#f3f5f9",
-    "PANEL": "#ffffff",
-    "PANEL_SOFT": "#e9edf4",
-    "LINE": "#d2dae5",
-    # 自己的账号行用很淡的蓝底，深色文字保持清晰
-    "SELF_ROW_BG": "#eef4ff",
+    # 白板浅色：GitHub Primer Light 配色体系——雾白画布 #f6f8fa、纯白面板、
+    # 中性灰蓝描边 #d0d7de，主强调色用克制的链接蓝 #0969da，语义色
+    # 统一采用 GitHub 的 success/attention/danger/done 低饱和色阶。
+    "BG": "#f6f8fa",          # 画布底：极浅冷灰，与纯白卡面拉开层次
+    "PANEL": "#ffffff",       # 一级表面：卡片 / 表格 / 面板
+    "PANEL_SOFT": "#eaeef2",  # 二级表面：表头、页签、输入框、斑马纹、次按钮
+    "LINE": "#d0d7de",        # 1px 描边与分隔线
+    # 自己的账号整行：极淡的晴空蓝，保持白板通透感，文字仍用深墨色
+    "SELF_ROW_BG": "#eff6ff",
     "SELF_ROW_BG_ALT": "#f8fbff",
-    "TEXT": "#172033",
-    "MUTED": "#4b5a6e",
-    "FAINT": "#64748b",
-    "ACCENT": "#2457d6",
-    "ACCENT_HOVER": "#1d4ed8",
-    "ACCENT_SOFT": "#dbeafe",
-    "SUCCESS": "#15803d",
-    "FULL": "#b45309",
-    "FULL_BG": "#fef3c7",
-    "DANGER": "#dc2626",
-    "GOLD": "#b45309",
-    "BTN_HOVER": "#e2e8f0",
-    "BTN_PRESSED": "#cbd5e1",
-    "BADGE_ALERT_BG": "#fde2e4",
-    "BADGE_ALERT_HOVER": "#fecdd3",
-    # 属性对比表（白板配色，保留语义分带）
-    "SHEET_BG": "#f3f5f9",
+    # 文字层级：深墨主字 + 蓝灰次字 + 三级灰字（在表头灰底也满足 4.5:1）
+    "TEXT": "#1f2328",
+    "MUTED": "#4c5661",
+    "FAINT": "#5f6b7a",
+    # 强调与语义色：蓝色只给主操作/当前页签/关键数字，警告改用琥珀
+    "ACCENT": "#0969da",
+    "ACCENT_HOVER": "#0860ca",
+    "ACCENT_SOFT": "#ddf4ff",
+    "SUCCESS": "#1a7f37",
+    "FULL": "#bc4c00",
+    "FULL_BG": "#fff1e5",
+    "DANGER": "#cf222e",
+    "WARN": "#9a6700",
+    "GOLD": "#bc4c00",
+    # 控件状态：浅灰按钮底、悬停加深一档，按下回到描边灰
+    "BTN_HOVER": "#dfe5ec",
+    "BTN_PRESSED": "#d0d7de",
+    "BADGE_ALERT_BG": "#ffebe9",
+    "BADGE_ALERT_HOVER": "#ffd8d3",
+    # 属性对比表（白板版）：保留黄/粉/橙语义分带，但统一成低饱和 GitHub 色阶
+    "SHEET_BG": "#f6f8fa",
     "SHEET_CELL": "#ffffff",
-    "SHEET_GRID": "#d2dae5",
-    "SHEET_TEXT": "#172033",
-    "SHEET_MUTED": "#4b5a6e",
-    "SHEET_HEAD_NAME_BG": "#dbeafe",
-    "SHEET_HEAD_NAME_FG": "#1d4ed8",
-    "SHEET_BAND_YELLOW_BG": "#fef3c7",
-    "SHEET_BAND_YELLOW_FG": "#92400e",
-    "SHEET_BAND_PINK_BG": "#fde2e4",
-    "SHEET_BAND_PINK_FG": "#9d174d",
-    "SHEET_BAND_ORANGE_BG": "#ffedd5",
-    "SHEET_BAND_ORANGE_FG": "#9a3412",
-    "SHEET_FULL_BG": "#dcfce7",
-    "SHEET_TOTAL_FG": "#dc2626",
-    "SHEET_BTN_BG": "#e9edf4",
-    "SHEET_BTN_HOVER": "#e2e8f0",
-    "PERSON_COLORS": ("#dc2626", "#7c3aed", "#2563eb"),
+    "SHEET_GRID": "#d0d7de",
+    "SHEET_TEXT": "#1f2328",
+    "SHEET_MUTED": "#4c5661",
+    "SHEET_HEAD_NAME_BG": "#ddf4ff",
+    "SHEET_HEAD_NAME_FG": "#0550ae",
+    "SHEET_BAND_YELLOW_BG": "#fff8c5",
+    "SHEET_BAND_YELLOW_FG": "#7d4e00",
+    "SHEET_BAND_PINK_BG": "#ffeef8",
+    "SHEET_BAND_PINK_FG": "#a1256b",
+    "SHEET_BAND_ORANGE_BG": "#fff1e5",
+    "SHEET_BAND_ORANGE_FG": "#953800",
+    "SHEET_FULL_BG": "#dafbe1",
+    "SHEET_TOTAL_FG": "#cf222e",
+    "SHEET_BTN_BG": "#f6f8fa",
+    "SHEET_BTN_HOVER": "#eaeef2",
+    "PERSON_COLORS": ("#cf222e", "#8250df", "#0969da"),
 }
 
 THEMES = {"dark": DARK_THEME, "light": LIGHT_THEME}
