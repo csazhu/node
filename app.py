@@ -48,6 +48,7 @@ from dota_stats.config import (
     FIREBASE_API_KEY,
     PREF_AUTO_CHECKIN,
     PREF_AUTO_REFRESH,
+    PREF_THEME,
     TOKEN_CACHE_TTL,
     TOKEN_TIMEOUT,
     TOKEN_URL,

@@ -28,6 +28,7 @@ from .properties import (
     level_map,
 )
 import storage
+from . import theme as _theme
 from .theme import (
     ACCENT,
     ACCENT_HOVER,
@@ -74,18 +75,8 @@ from .updater import new_changelog_entries
 
 
 def _apply_dark_titlebar(window):
-    """Windows 10/11 启用深色标题栏（Toplevel 同样处理），失败静默跳过。"""
-    try:
-        import ctypes
-        window.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(window.winfo_id()) or window.winfo_id()
-        for attr in (20, 19):
-            value = ctypes.c_int(1)
-            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                    hwnd, attr, ctypes.byref(value), ctypes.sizeof(value)) == 0:
-                break
-    except Exception:
-        pass
+    """Windows 10/11 标题栏跟随当前主题（深色黑灰 / 浅色白板），失败静默跳过。"""
+    _theme.apply_titlebar(window, dark=_theme.is_dark())
 
 
 class ChangelogWindow(tk.Toplevel):
@@ -1130,7 +1121,7 @@ class TaskWindow(tk.Toplevel):
                 elif count >= 3:
                     state = "done"
                     text = f"任务 {count} 次"
-                    fg, font = self.DONE_COLOR, (FONT_UI, 9)
+                    fg, font = MUTED, (FONT_UI, 9)
                 else:
                     state = "alert"
                     text = f"任务 {count} 次"

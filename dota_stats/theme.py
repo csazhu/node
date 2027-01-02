@@ -1,72 +1,274 @@
-"""界面设计 token 与通用绘制工具（细线、更新日志文本排版）。"""
+"""界面设计 token、主题切换与通用绘制工具（细线、更新日志文本排版）。
+
+两套主题共用同一组 token 名称：
+- dark  ：原有 Tokyo Night 风格墨蓝暗色（黑灰），保留不变；
+- light ：干净的白板浅色主题，白底深字、蓝色强调。
+运行中切主题时同步更新本模块与已导入 token 的模块级变量，再刷新 ttk 样式
+与现有 tk 控件的颜色，所有已打开窗口即时换肤、无需重启。
+"""
 
 import math
+import sys
 import tkinter as tk
+from tkinter import ttk
 
 
+# ================= 界面主题 token =================
+DARK_THEME = {
+    # 页面与表面
+    "BG": "#16161e",          # 页面底（深墨蓝黑）
+    "PANEL": "#1a1b26",       # 一级表面：指标区 / 表格 / 区块
+    "PANEL_SOFT": "#24283b",  # 二级表面：表头 / 输入框 / 斑马纹
+    "LINE": "#2f3549",        # 描边与 1px 分隔线
+    # 自己的账号所在整行：深皇家蓝高亮底（只在下方统计/战绩表使用，顶部概览卡不高亮）
+    "SELF_ROW_BG": "#263a66",
+    "SELF_ROW_BG_ALT": "#293d69",
+    # 文字层级
+    "TEXT": "#c0caf5",        # 主文字（柔白偏蓝）
+    "MUTED": "#9aa5ce",       # 次要文字
+    "FAINT": "#7d87b0",       # 三级文字（仍满足小字 4.5:1 对比度）
+    # 强调与语义色
+    "ACCENT": "#e0af68",      # 唯一强调色：关键动作、焦点、高亮数值
+    "ACCENT_HOVER": "#ecc67a",
+    "ACCENT_SOFT": "#3b3248",  # 强调色低饱和深底：标签 / 进度 / 辅助态
+    "SUCCESS": "#9ece6a",
+    "FULL": "#f2c57c",        # 满级/缺口高亮字：柔和琥珀金，三人统一
+    "FULL_BG": "#3f3428",     # 满级单元格底色：深金，和亮字成对，一眼可辨
+    "DANGER": "#f7768e",
+    "GOLD": "#e0af68",
+    # 控件状态
+    "BTN_HOVER": "#2a2f44",
+    "BTN_PRESSED": "#343b55",
+    "BADGE_ALERT_BG": "#3a2430",     # 有新版本时徽章的暗红底
+    "BADGE_ALERT_HOVER": "#4d2c3a",
+    # 属性对比表（官网存档属性表的深色版）
+    "SHEET_BG": "#16161e",
+    "SHEET_CELL": "#1a1b26",
+    "SHEET_GRID": "#2f3549",
+    "SHEET_TEXT": "#c0caf5",
+    "SHEET_MUTED": "#9aa5ce",
+    "SHEET_HEAD_NAME_BG": "#3b3248",
+    "SHEET_HEAD_NAME_FG": "#e0af68",
+    "SHEET_BAND_YELLOW_BG": "#3f3428",
+    "SHEET_BAND_YELLOW_FG": "#f2c57c",
+    "SHEET_BAND_PINK_BG": "#3a2430",
+    "SHEET_BAND_PINK_FG": "#f5a9b8",
+    "SHEET_BAND_ORANGE_BG": "#4a3324",
+    "SHEET_BAND_ORANGE_FG": "#e0af68",
+    "SHEET_FULL_BG": "#2f4a34",
+    "SHEET_TOTAL_FG": "#f7768e",
+    "SHEET_BTN_BG": "#24283b",
+    "SHEET_BTN_HOVER": "#2a2f44",
+    "PERSON_COLORS": ("#f7768e", "#c792ea", "#82aaff"),
+}
 
+LIGHT_THEME = {
+    # 白板浅色：干净白底 + 墨色文字 + 蓝色标记笔强调
+    "BG": "#f3f5f9",
+    "PANEL": "#ffffff",
+    "PANEL_SOFT": "#e9edf4",
+    "LINE": "#d2dae5",
+    # 自己的账号行用很淡的蓝底，深色文字保持清晰
+    "SELF_ROW_BG": "#eef4ff",
+    "SELF_ROW_BG_ALT": "#f8fbff",
+    "TEXT": "#172033",
+    "MUTED": "#4b5a6e",
+    "FAINT": "#64748b",
+    "ACCENT": "#2457d6",
+    "ACCENT_HOVER": "#1d4ed8",
+    "ACCENT_SOFT": "#dbeafe",
+    "SUCCESS": "#15803d",
+    "FULL": "#b45309",
+    "FULL_BG": "#fef3c7",
+    "DANGER": "#dc2626",
+    "GOLD": "#b45309",
+    "BTN_HOVER": "#e2e8f0",
+    "BTN_PRESSED": "#cbd5e1",
+    "BADGE_ALERT_BG": "#fde2e4",
+    "BADGE_ALERT_HOVER": "#fecdd3",
+    # 属性对比表（白板配色，保留语义分带）
+    "SHEET_BG": "#f3f5f9",
+    "SHEET_CELL": "#ffffff",
+    "SHEET_GRID": "#d2dae5",
+    "SHEET_TEXT": "#172033",
+    "SHEET_MUTED": "#4b5a6e",
+    "SHEET_HEAD_NAME_BG": "#dbeafe",
+    "SHEET_HEAD_NAME_FG": "#1d4ed8",
+    "SHEET_BAND_YELLOW_BG": "#fef3c7",
+    "SHEET_BAND_YELLOW_FG": "#92400e",
+    "SHEET_BAND_PINK_BG": "#fde2e4",
+    "SHEET_BAND_PINK_FG": "#9d174d",
+    "SHEET_BAND_ORANGE_BG": "#ffedd5",
+    "SHEET_BAND_ORANGE_FG": "#9a3412",
+    "SHEET_FULL_BG": "#dcfce7",
+    "SHEET_TOTAL_FG": "#dc2626",
+    "SHEET_BTN_BG": "#e9edf4",
+    "SHEET_BTN_HOVER": "#e2e8f0",
+    "PERSON_COLORS": ("#dc2626", "#7c3aed", "#2563eb"),
+}
 
-# ================= 界面 / 设计系统 =================
-# 设计 DNA：暗色「竞技数据终端」，采用 Tokyo Night 风格墨蓝中性面 + 唯一琥珀强调色，
-# 用表面亮度、细分隔线与字体层级建立秩序，不用阴影/渐变/卡片套卡片。
-# 色彩角色遵循 60-30-10：中性底 60%、文字与描边 30%、强调色 10%。
-BG = "#16161e"          # 页面底（深墨蓝黑）
-PANEL = "#1a1b26"       # 一级表面：指标区 / 表格 / 区块
-PANEL_SOFT = "#24283b"  # 二级表面：表头 / 输入框 / 斑马纹
-# 自己的账号所在整行：深皇家蓝高亮底（只在下方统计/战绩表使用，顶部概览卡不再高亮），
-# 饱和度高、亮度克制，文字与琥珀/绿色数字保持清晰对比，避免发亮发雾（R077）。
-SELF_ROW_BG = "#263a66"
-SELF_ROW_BG_ALT = "#293d69"
-LINE = "#2f3549"        # 描边与 1px 分隔线
-TEXT = "#c0caf5"        # 主文字（柔白偏蓝）
-MUTED = "#9aa5ce"       # 次要文字
-FAINT = "#7d87b0"       # 三级文字（仍满足小字 4.5:1 对比度）
-ACCENT = "#e0af68"      # 唯一强调色：关键动作、焦点、高亮数值
-ACCENT_HOVER = "#ecc67a"
-ACCENT_SOFT = "#3b3248" # 强调色低饱和深底：标签 / 进度 / 辅助态
-SUCCESS = "#9ece6a"
-FULL = "#f2c57c"        # 满级/缺口高亮字：柔和琥珀金，三人统一
-FULL_BG = "#3f3428"     # 满级单元格底色：深金，和亮字成对，一眼可辨
-DANGER = "#f7768e"
-GOLD = "#e0af68"
-# clam 主题默认把按钮 hover 背景映射成近白色 (#eeebe7)，深色界面必须整体
-# 覆盖状态映射；只 style.configure 改不掉 active 状态，会变成白底白字。
-BTN_HOVER = "#2a2f44"
-BTN_PRESSED = "#343b55"
-BADGE_ALERT_BG = "#3a2430"     # 有新版本时徽章的暗红底
-BADGE_ALERT_HOVER = "#4d2c3a"
+THEMES = {"dark": DARK_THEME, "light": LIGHT_THEME}
+THEME_LABELS = {"dark": "黑灰", "light": "白板"}
+CURRENT_THEME = "dark"
 
-# ================= 属性对比表（深色墨蓝主题 + 语义分带） =================
-# 暗色界面下不再用官网白底表格：普通格与窗口统一为墨蓝深色面，
-# 保留黄色 = 即时生效组、粉色 = 逐级成长组、橙色 = 额外技能点、绿色 = 满级 8。
-SHEET_BG = BG                     # 窗口底（表格周围）
-SHEET_CELL = PANEL                # 普通单元格 / 未加点：与主界面表格同款深墨蓝
-SHEET_GRID = LINE                 # 1px 网格线
-SHEET_TEXT = TEXT                 # 标题 / 主文字
-SHEET_MUTED = MUTED               # 说明文字
-SHEET_HEAD_NAME_BG = ACCENT_SOFT  # 「属性名称」表头深紫底
-SHEET_HEAD_NAME_FG = ACCENT       # 表头琥珀字
-SHEET_BAND_YELLOW_BG = "#3f3428"  # 即时生效组：深金底
-SHEET_BAND_YELLOW_FG = "#f2c57c"
-SHEET_BAND_PINK_BG = "#3a2430"    # 逐级成长组：暗玫红底
-SHEET_BAND_PINK_FG = "#f5a9b8"
-SHEET_BAND_ORANGE_BG = "#4a3324"  # 额外技能点：深橙底
-SHEET_BAND_ORANGE_FG = "#e0af68"
-SHEET_FULL_BG = "#2f4a34"         # 满级 8 的深绿底
-SHEET_TOTAL_FG = DANGER           # 「合计：」红字
-SHEET_BTN_BG = PANEL_SOFT
-SHEET_BTN_HOVER = BTN_HOVER
-# 三列数值各自的颜色（暗底亮色版）：SNiper 红 / 猪猪 紫 / 归海 蓝（按列顺序循环）
-PERSON_COLORS = ("#f7768e", "#c792ea", "#82aaff")
+# 把当前（默认黑灰）主题 token 暴露为模块级名称，兼容现有 from .theme import XXX
+globals().update(DARK_THEME)
 
 # 排版与间距 token：统一字体族、3 级字号、8pt 基准网格
 FONT_UI = "Microsoft YaHei UI"
 FONT_NUM = "Consolas"          # 数字等宽，指标与表格对齐
 S1, S2, S3, S4, S5 = 4, 8, 12, 16, 24  # spacing scale
 
+# 所有持有 token 绑定的业务模块：切换主题时同步更新其模块级变量
+_TOKEN_MODULES = (
+    "dota_stats.ui_build",
+    "dota_stats.ui_render",
+    "dota_stats.ui_version",
+    "dota_stats.windows",
+    "dota_stats.app_core",
+    "app",
+)
 
-def _divider(parent, side="top", color=LINE, pad=0):
+
+def current_palette():
+    return dict(THEMES[CURRENT_THEME])
+
+
+def is_dark():
+    return CURRENT_THEME == "dark"
+
+
+def set_theme(name):
+    """切换全局主题 token，返回新主题字典供调用方做控件级换肤。"""
+    global CURRENT_THEME
+    name = name if name in THEMES else "dark"
+    CURRENT_THEME = name
+    palette = dict(THEMES[name])
+    globals().update(palette)
+    for mod_name in _TOKEN_MODULES:
+        mod = sys.modules.get(mod_name)
+        if mod is None:
+            continue
+        for key, value in palette.items():
+            if hasattr(mod, key):
+                try:
+                    setattr(mod, key, value)
+                except (AttributeError, TypeError):
+                    pass
+    return palette
+
+
+def color_map(old_palette, new_palette):
+    """按 token 角色把旧颜色映射成新颜色；同一旧颜色多角色冲突时以主色为准。
+
+    属性对比表的特殊分带色在切换后会由 PropertyWindow._reload() 按新 token
+    重建，因此主色角色优先不会被次要同色 token 覆盖。
+    """
+    mapping = {}
+    for key, old in old_palette.items():
+        if key == "PERSON_COLORS":
+            continue
+        new = new_palette.get(key)
+        if isinstance(old, str) and isinstance(new, str) and old.lower() != new.lower():
+            mapping.setdefault(old.lower(), new)
+    for old, new in zip(old_palette.get("PERSON_COLORS", ()),
+                        new_palette.get("PERSON_COLORS", ())):
+        if old.lower() != new.lower():
+            mapping.setdefault(old.lower(), new)
+    return mapping
+
+
+_TK_COLOR_OPTIONS = (
+    "background", "foreground", "activebackground", "activeforeground",
+    "disabledforeground", "selectcolor", "highlightbackground",
+    "highlightcolor", "insertbackground", "selectbackground",
+    "selectforeground", "fieldbackground", "troughcolor", "inactivebackground",
+)
+
+
+def recolor_widget_tree(widget, cmap):
+    """递归把现有 tk 控件（含已打开的 Toplevel）颜色换到新主题。
+
+    ttk 控件由样式统一驱动，跳过；Text 的 tag 前景/背景色一并迁移。
+    """
+    if not cmap:
+        return
+
+    def map_value(value):
+        if not isinstance(value, str):
+            return None
+        return cmap.get(value.lower())
+
+    def walk(w):
+        try:
+            is_ttk = isinstance(w, ttk.Widget)
+        except Exception:
+            is_ttk = False
+        if not is_ttk:
+            try:
+                keys = set(w.keys())
+            except Exception:
+                keys = set()
+            updates = {}
+            for opt in _TK_COLOR_OPTIONS:
+                if opt not in keys:
+                    continue
+                try:
+                    value = w.cget(opt)
+                except Exception:
+                    continue
+                new = map_value(value)
+                if new and new.lower() != str(value).lower():
+                    updates[opt] = new
+            if updates:
+                try:
+                    w.configure(**updates)
+                except Exception:
+                    pass
+            try:
+                if w.winfo_class() == "Text":
+                    for tag in w.tag_names():
+                        for opt in ("foreground", "background", "selectbackground"):
+                            try:
+                                value = w.tag_cget(tag, opt)
+                            except Exception:
+                                continue
+                            new = map_value(value)
+                            if new and new.lower() != str(value).lower():
+                                try:
+                                    w.tag_configure(tag, **{opt: new})
+                                except Exception:
+                                    pass
+            except Exception:
+                pass
+        try:
+            children = w.winfo_children()
+        except Exception:
+            children = []
+        for child in children:
+            walk(child)
+
+    walk(widget)
+
+
+def apply_titlebar(window, dark=True):
+    """Windows 10/11 标题栏跟随主题（深色 1 / 浅色 0），失败静默跳过。"""
+    try:
+        import ctypes
+        window.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(window.winfo_id()) or window.winfo_id()
+        for attr in (20, 19):
+            value = ctypes.c_int(1 if dark else 0)
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, attr, ctypes.byref(value), ctypes.sizeof(value)) == 0:
+                break
+    except Exception:
+        pass
+
+
+def _divider(parent, side="top", color=None, pad=0):
     """1px 分隔线：tkinter 没有 border-color，用无子控件的 Frame 精确模拟。"""
+    color = LINE if color is None else color
     line = tk.Frame(parent, bg=color, height=1 if side in ("top", "bottom") else 0,
                     width=1 if side in ("left", "right") else 0)
     line.pack(side=side, fill="y" if side in ("left", "right") else "x",

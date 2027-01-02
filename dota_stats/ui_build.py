@@ -2,6 +2,9 @@
 
 import tkinter as tk
 from tkinter import ttk
+import storage
+from .config import PREF_THEME
+from . import theme as _theme
 from .identity import ALL_DATES, ALL_PEOPLE
 from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, FULL, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, _divider
 
@@ -29,7 +32,8 @@ PARTY_CHOICES = ("组队", "单人", PARTY_ALL)
 
 class UIBuildMixin:
 
-    def _build_ui(self):
+    def _apply_ttk_styles(self):
+        """按当前主题 token 配置全部 ttk 样式；切换主题时重复调用即可即时换肤。"""
         style = ttk.Style()
         style.theme_use("clam")
         # 表面：三层亮度建立层级，越靠上越亮；区块之间只用 1px 细线分隔
@@ -179,6 +183,9 @@ class UIBuildMixin:
         self._style_tree(None, big=False)
         self._style_tree(None, big=True)
 
+    def _build_ui(self):
+        self._apply_ttk_styles()
+
         # ---------- 应用头：左侧品牌与同步时间，右侧操作按主/次分层 ----------
         top = ttk.Frame(self.root, style="Dark.TFrame")
         top.pack(fill="x", padx=S5, pady=(S4, S3))
@@ -197,6 +204,12 @@ class UIBuildMixin:
             top, text="更新日志", style="Ghost.TButton", command=self._show_changelog
         )
         self.btn_changelog.pack(side="right")
+        # 主题切换：黑灰（原深色）/ 白板（浅色），即时换肤并落 SQLite，重启沿用
+        self.btn_theme = ttk.Button(
+            top, text=self._theme_button_text(), style="Ghost.TButton",
+            width=11, command=self._toggle_theme,
+        )
+        self.btn_theme.pack(side="right", padx=(0, S2))
         # 版本检查失败时出现的「重试检查」按钮：固定在徽章右侧，平时隐藏不占位
         # （外层 frame 始终占位在一处，仅内部按钮显隐，避免顶栏跳动或 pack 重排错位）。
         self._version_check_frame = ttk.Frame(top, style="Dark.TFrame")
@@ -721,6 +734,80 @@ class UIBuildMixin:
         bhsb.grid(row=1, column=0, sticky="ew")
         self.best_tree.configure(yscrollcommand=bvsb.set, xscrollcommand=bhsb.set)
         self.best_tree.bind("<Button-3>", lambda e, k="best": self._show_tree_menu(e, k))
+
+    # ================= 主题切换（黑灰 / 白板） =================
+    def _theme_button_text(self):
+        label = _theme.THEME_LABELS.get(getattr(self, "_theme_name", "dark"), "黑灰")
+        return f"主题：{label}"
+
+    def _load_theme_pref(self):
+        """读取上次保存的主题；库不可读或没记录时默认黑灰（保留原配色）。"""
+        try:
+            saved = storage.get_meta(self.db_path, PREF_THEME, None)
+        except Exception:
+            saved = None
+        return saved if saved in _theme.THEMES else "dark"
+
+    def _save_theme_pref(self, name):
+        try:
+            storage.set_meta(self.db_path, PREF_THEME, name)
+        except Exception:
+            pass
+
+    def _toggle_theme(self):
+        if self._closed:
+            return
+        name = "light" if self._theme_name == "dark" else "dark"
+        self._theme_name = name
+        self._save_theme_pref(name)
+        self._apply_theme_runtime(name)
+
+    def _apply_theme_runtime(self, name):
+        """即时换肤：同步 token、重配 ttk 样式、迁移已存在 tk 控件颜色与标题栏。"""
+        old = _theme.current_palette()
+        new = _theme.set_theme(name)
+        self._theme_name = _theme.CURRENT_THEME
+        try:
+            from .windows import TaskWindow
+            TaskWindow.DONE_COLOR = _theme.MUTED
+        except Exception:
+            pass
+        self._apply_ttk_styles()
+        if getattr(self, "tree", None) is not None:
+            self._style_tree(self.tree)
+        if getattr(self, "best_tree", None) is not None:
+            self._style_tree(self.best_tree)
+        cmap = _theme.color_map(old, new)
+        _theme.recolor_widget_tree(self.root, cmap)
+        self.root.configure(bg=_theme.BG)
+        dark = _theme.is_dark()
+
+        def walk_toplevels(widget):
+            try:
+                children = widget.winfo_children()
+            except Exception:
+                return
+            for child in children:
+                if isinstance(child, tk.Toplevel):
+                    _theme.apply_titlebar(child, dark)
+                walk_toplevels(child)
+
+        walk_toplevels(self.root)
+        # 属性对比表有多套语义分带色（与主色同源但换主题后取值不同），按新 token 重建
+        prop = getattr(self, "_property_window", None)
+        if prop is not None:
+            try:
+                if prop.winfo_exists():
+                    prop._reload()
+            except Exception:
+                pass
+        if hasattr(self, "version_badge"):
+            try:
+                self._set_version_badge(self._version_state, self._last_remote_version)
+            except Exception:
+                pass
+        if hasattr(self, "btn_theme"):
+            self.btn_theme.configure(text=self._theme_button_text())
 
     def _build_overview_rows(self):
         """按当前身份数重建概览矩阵骨架（导入新成员后调用）。

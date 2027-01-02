@@ -22,6 +22,8 @@ AUTO_REFRESH_INTERVAL_MS = 5000
 PREF_AUTO_REFRESH = "pref_auto_refresh"
 # 自动签到开关状态同样存进 sync_meta：默认开启（库里无记录时用 config.autoCheckin，缺省 1）。
 PREF_AUTO_CHECKIN = "pref_auto_checkin"
+# 主题偏好（dark=黑灰 / light=白板）存进 sync_meta：右上角主题按钮即时切换并落盘，重启沿用。
+PREF_THEME = "pref_theme"
 # 每个接口各起独立线程，取到成功数据即止；失败最多尝试 5 次，每次失败后间隔 0.5 秒。
 # config.json 可用 fetchMaxAttempts / fetchRetryIntervalMs（毫秒）覆盖。
 FETCH_MAX_ATTEMPTS = 5

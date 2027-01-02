@@ -10,7 +10,7 @@ from . import identity
 import tkinter as tk
 from .config import APP_DIR, APP_VERSION, AUTO_REFRESH_INTERVAL_MS, BASE_DIR, load_json
 from .network import DataFetcher, RefreshController, configure_proxy
-from .theme import BG
+from . import theme as _theme
 from .updater import is_newer
 from .ui_build import UIBuildMixin
 from .ui_fetch import UIFetchMixin
@@ -21,18 +21,8 @@ from .ui_version import UIVersionMixin
 
 
 def _apply_dark_titlebar(root):
-    """Windows 10/11 启用深色标题栏，避免系统白条与墨蓝界面割裂；失败静默跳过。"""
-    try:
-        import ctypes
-        root.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(root.winfo_id()) or root.winfo_id()
-        for attr in (20, 19):
-            value = ctypes.c_int(1)
-            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                    hwnd, attr, ctypes.byref(value), ctypes.sizeof(value)) == 0:
-                break
-    except Exception:
-        pass
+    """兼容旧调用：标题栏跟随当前主题（深色黑灰 / 浅色白板），失败静默跳过。"""
+    _theme.apply_titlebar(root, dark=_theme.is_dark())
 
 
 class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
@@ -42,8 +32,6 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
         self.root = root
         self.root.title("10v10AI 数据面板")
         self.root.geometry("1400x900")
-        self.root.configure(bg=BG)
-        _apply_dark_titlebar(self.root)
         self.rows = []
         self.days = []
         # 持久缓存各接口最后一次成功的数据；某接口失败时保留旧值、不更新界面
@@ -139,6 +127,11 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
         self.day_start_hour = int(self.cfg.get("gameDayStartHour", 8))
         self.db_path = storage.resolve_db_path(self.cfg, BASE_DIR)
         storage.init_db(self.db_path)
+        # 主题偏好（黑灰 / 白板）：建界面前先应用上次保存的主题，启动即正确配色
+        self._theme_name = self._load_theme_pref()
+        _theme.set_theme(self._theme_name)
+        self.root.configure(bg=_theme.BG)
+        _theme.apply_titlebar(self.root, dark=_theme.is_dark())
         # 早期版本源码运行会把库建在 dota_stats/ 包里，与 exe 的库分叉。
         # 启动先把这个旧库并进主库并改名留档，保证两种启动方式永远同一个库（R075）。
         self._merge_fork_db()
