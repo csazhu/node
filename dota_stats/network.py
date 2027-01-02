@@ -263,6 +263,14 @@ class DataFetcher:
                 return {}
             raise
 
+    def fetch_daily_task(self):
+        """每日任务：返回当天 1/2/3 星候选任务、今日已完成任务与历史日历数据。"""
+        token = self._get_token()
+        return api_get(
+            token, API_BASE + f"/api/daily-task/{self.cfg['userId']}",
+            timeout=self.api_timeout,
+        )
+
     def for_identity(self, identity):
         """派生某个已导入身份的取数器：各自持有 token 缓存，不共享凭证。"""
         cfg = dict(self.cfg)

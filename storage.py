@@ -451,6 +451,21 @@ def task_count_on(db_path, user_id, game_date):
     return int(row[0] or 0)
 
 
+def task_counts_between(db_path, user_id, start_date, end_date):
+    """按日期统计某玩家每日任务完成次数（task_bonus>0 的场次数），供任务日历使用。
+
+    返回 {"YYYY-MM-DD": n}；没有记录的日期不出现在字典里，由调用方按 0 处理。
+    """
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT game_date, COUNT(*) FROM task_bonus_log "
+            "WHERE user_id=? AND task_bonus>0 AND game_date BETWEEN ? AND ? "
+            "GROUP BY game_date",
+            (str(user_id), str(start_date), str(end_date)),
+        ).fetchall()
+    return {str(d): int(n or 0) for d, n in rows}
+
+
 def today_tasks(db_path, user_id, game_date=None):
     """某玩家今日（游戏日口径）完成每日任务的次数；无记录返回 0。"""
     day = game_date or game_date_of(datetime.now(timezone.utc).isoformat())

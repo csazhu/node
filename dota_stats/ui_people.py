@@ -1,7 +1,7 @@
 """App Mixin：成员身份、导入窗口与三人加点窗口。"""
 
 from . import identity
-from .windows import ImportWindow, PropertyWindow
+from .windows import ImportWindow, PropertyWindow, TaskWindow
 
 
 class UIPeopleMixin:
@@ -80,3 +80,21 @@ class UIPeopleMixin:
             except Exception:
                 pass
         self._property_window = PropertyWindow(self.root, self)
+
+    # ---------- 每日任务窗口（今日 1/2/3 星任务 + 任务日历） ----------
+    def _show_task_window(self, uid):
+        if getattr(self, "_closed", False):
+            return
+        uid = str(uid)
+        win = getattr(self, "_task_window", None)
+        if win is not None:
+            try:
+                if win.winfo_exists():
+                    if str(getattr(win, "uid", "")) == uid:
+                        win.lift()
+                        win.focus_set()
+                        return
+                    win.destroy()
+            except Exception:
+                pass
+        self._task_window = TaskWindow(self.root, self, uid)

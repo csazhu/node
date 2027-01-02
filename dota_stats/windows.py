@@ -2,10 +2,22 @@
 
 import json
 import os
+import queue
+import threading
 import tkinter as tk
 from tkinter import filedialog, ttk
-from datetime import datetime
+from datetime import datetime, timezone
 from .config import APP_VERSION
+from .daily_tasks import (
+    candidate_tasks,
+    completed_tasks,
+    format_task_description,
+    game_today_from,
+    month_bounds,
+    month_calendar,
+    reward_text,
+    star_label,
+)
 from .identity import KNOWN_NAMES
 from .properties import (
     BAND_ORANGE,
@@ -20,6 +32,8 @@ from .theme import (
     ACCENT,
     ACCENT_HOVER,
     BG,
+    BTN_HOVER,
+    DANGER,
     FAINT,
     FULL,
     FULL_BG,
@@ -763,3 +777,373 @@ class PropertyWindow(tk.Toplevel):
     def _refresh(self):
         self.app.refresh()
         self.after(1200, self._reload)
+
+
+class TaskWindow(tk.Toplevel):
+    """每日任务详情：今日 1/2/3 星任务 + 按本地 task_bonus_log 汇总的任务日历。
+
+    点击概览卡任意成员行的「任务 x 次」打开。任务详情按该成员自己的
+    refreshToken 调 /api/daily-task/{uid}；日历直接查本地 SQLite，所以离线也有历史。
+    日历格规则：3 次用普通灰字，0/1/2 次用红色加粗（与概览卡未做完醒目色一致）。
+    """
+
+    WIDTH = 880
+    HEIGHT = 800
+    DONE_COLOR = MUTED
+
+    def __init__(self, master, app, uid, auto_load=True, today=None, task_loader=None):
+        super().__init__(master)
+        self.app = app
+        self.uid = str(uid)
+        self.person = next((p for p in app.identities if str(p["uid"]) == self.uid), None)
+        self.person_name = (self.person or {}).get("name") or self.uid
+        self.is_self = bool((self.person or {}).get("is_self"))
+        self._task_loader = task_loader
+        self._closed = False
+        self._task_q = queue.Queue()
+        self._task_seq = 0
+        self._task_data = None
+        self._task_error = None
+        self._loading = bool(auto_load)
+        self.task_rows = []
+        self.cal_cells = []
+        self._today = str(today or game_today_from(
+            datetime.now(timezone.utc).isoformat(),
+            app.tz_offset, app.day_start_hour,
+        ))
+        y, m, _d = (int(v) for v in self._today.split("-"))
+        self._cal_year, self._cal_month = y, m
+
+        self.title(f"每日任务 · {self.person_name}")
+        self.configure(bg=BG)
+        self.transient(master)
+        self.resizable(False, False)
+
+        head = tk.Frame(self, bg=BG, padx=S4, pady=S3)
+        head.pack(fill="x")
+        title_row = tk.Frame(head, bg=BG)
+        title_row.pack(fill="x")
+        tk.Frame(title_row, bg=ACCENT, width=3, height=20).pack(side="left", padx=(0, S2))
+        suffix = "（自己）" if self.is_self else ""
+        tk.Label(title_row, text=f"每日任务 · {self.person_name}{suffix}", bg=BG, fg=TEXT,
+                 font=(FONT_UI, 14, "bold")).pack(side="left")
+        tk.Label(head, text="今日 1/2/3 星任务 · 历史任务日历（本地 SQLite 记录）",
+                 bg=BG, fg=MUTED, font=(FONT_UI, 9)).pack(anchor="w", pady=(S1, 0))
+        btn_close = self._flat_button(title_row, "关闭", self.destroy)
+        btn_close.pack(side="right")
+        btn_refresh = self._flat_button(title_row, "刷新任务", self._load_tasks)
+        btn_refresh.pack(side="right", padx=(0, S2))
+        tk.Frame(self, bg=LINE, height=1).pack(fill="x")
+
+        # ---------- 今日任务 ----------
+        today_box = tk.Frame(self, bg=PANEL, highlightbackground=LINE, highlightthickness=1)
+        today_box.pack(fill="x", padx=S4, pady=(S3, S2))
+        today_head = tk.Frame(today_box, bg=PANEL)
+        today_head.pack(fill="x", padx=S3, pady=(S2, S2))
+        tk.Label(today_head, text="今日任务", bg=PANEL, fg=TEXT,
+                 font=(FONT_UI, 11, "bold")).pack(side="left")
+        self.lbl_today_stat = tk.Label(
+            today_head, text=f"本地记录今日 {int(app.today_tasks.get(self.uid, 0))} 次",
+            bg=PANEL, fg=MUTED, font=(FONT_UI, 9, "bold"),
+        )
+        self.lbl_today_stat.pack(side="right")
+        tk.Frame(today_box, bg=LINE, height=1).pack(fill="x")
+        self.today_rows_frame = tk.Frame(today_box, bg=PANEL, padx=S3, pady=S2)
+        self.today_rows_frame.pack(fill="x")
+
+        # ---------- 任务日历 ----------
+        cal_head = tk.Frame(self, bg=BG, padx=S4, pady=S2)
+        cal_head.pack(fill="x")
+        tk.Label(cal_head, text="任务日历", bg=BG, fg=TEXT,
+                 font=(FONT_UI, 11, "bold")).pack(side="left")
+        controls = tk.Frame(cal_head, bg=BG)
+        controls.pack(side="right")
+        self._flat_button(controls, "‹", lambda: self._shift_month(-1), width=2).pack(side="left")
+        self.lbl_month = tk.Label(
+            controls, text="", bg=BG, fg=TEXT, font=(FONT_UI, 10, "bold"), width=12,
+        )
+        self.lbl_month.pack(side="left", padx=S2)
+        self._flat_button(controls, "›", lambda: self._shift_month(1), width=2).pack(side="left")
+        self._flat_button(controls, "本月", self._go_current_month).pack(side="left", padx=(S2, 0))
+        tk.Label(
+            cal_head, text="3 次灰色 · 0/1/2 次红色", bg=BG, fg=MUTED,
+            font=(FONT_UI, 9),
+        ).pack(side="left", padx=(S3, 0))
+
+        cal_wrap = tk.Frame(self, bg=BG, padx=S4, pady=S3)
+        cal_wrap.pack(fill="both", expand=True)
+        self.cal_grid = tk.Frame(cal_wrap, bg=BG)
+        self.cal_grid.pack(fill="both", expand=True)
+        for col, name in enumerate(("一", "二", "三", "四", "五", "六", "日")):
+            self.cal_grid.columnconfigure(col, weight=1, uniform="task-cal")
+            tk.Label(
+                self.cal_grid, text=name, bg=PANEL_SOFT, fg=MUTED,
+                font=(FONT_UI, 9, "bold"), pady=3,
+            ).grid(row=0, column=col, sticky="ew", padx=2, pady=(0, 2))
+        self._render_calendar()
+        self._render_today_tasks()
+        self.protocol("WM_DELETE_WINDOW", self.destroy)
+        self._center_on_master()
+        _apply_dark_titlebar(self)
+        self.after(50, lambda: _apply_dark_titlebar(self))
+        if auto_load:
+            self._load_tasks()
+
+    # ---------- 按钮 / 关闭 ----------
+    def _flat_button(self, parent, text, command, width=None):
+        kw = {}
+        if width is not None:
+            kw["width"] = width
+        return tk.Button(
+            parent, text=text, command=command, font=(FONT_UI, 9),
+            bg=PANEL_SOFT, fg=TEXT, activebackground=BTN_HOVER,
+            activeforeground=TEXT, relief="flat", bd=0, padx=10, pady=4,
+            cursor="hand2", **kw,
+        )
+
+    def _center_on_master(self):
+        try:
+            self.update_idletasks()
+            master = self.master
+            mw = master.winfo_width()
+            mh = master.winfo_height()
+            if mw <= 1:
+                mw = master.winfo_reqwidth()
+            if mh <= 1:
+                mh = master.winfo_reqheight()
+            width = self.WIDTH
+            # 今日任务行数随接口变化（候选 + 已完成），高度按实际内容收缩/展开，
+            # 同时不超过屏幕可用高度，避免已完成任务多时把日历底部裁掉。
+            want = max(self.HEIGHT, self.winfo_reqheight())
+            height = min(want, max(640, self.winfo_screenheight() - 100))
+            x = master.winfo_rootx() + max(0, (mw - width) // 2)
+            y = master.winfo_rooty() + max(0, (mh - height) // 2)
+            self.geometry(f"{width}x{height}+{x}+{y}")
+        except Exception:
+            self.geometry(f"{self.WIDTH}x{self.HEIGHT}")
+
+    def destroy(self):
+        self._closed = True
+        if getattr(self.app, "_task_window", None) is self:
+            self.app._task_window = None
+        super().destroy()
+
+    # ---------- 今日任务取数 ----------
+    def _load_tasks(self):
+        if self._closed:
+            return
+        self._task_seq += 1
+        seq = self._task_seq
+        self._loading = True
+        self._task_error = None
+        self._render_today_tasks()
+        fetcher = self.app.fetchers.get(self.uid, self.app.fetcher)
+        loader = self._task_loader or fetcher.fetch_daily_task
+        q = self._task_q
+
+        def work():
+            try:
+                data = loader()
+                q.put((seq, data, None))
+            except Exception as e:  # noqa: BLE001 子线程收集错误交给主线程展示
+                q.put((seq, None, e))
+
+        threading.Thread(target=work, daemon=True, name=f"daily-task-{self.uid}").start()
+        self.after(60, self._poll_task_result)
+
+    def _poll_task_result(self):
+        if self._closed:
+            return
+        try:
+            if not self.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        try:
+            seq, data, err = self._task_q.get_nowait()
+        except queue.Empty:
+            self.after(80, self._poll_task_result)
+            return
+        if seq != self._task_seq:
+            self.after(20, self._poll_task_result)
+            return
+        if err is not None:
+            self._apply_task_data(None, self._error_text(err))
+        else:
+            self._apply_task_data(data, None)
+
+    @staticmethod
+    def _error_text(err):
+        code = getattr(err, "code", None)
+        if code == 403:
+            return "该账号无权查看每日任务（需要本人登录凭证）"
+        if code == 404:
+            return "每日任务接口暂不可用"
+        text = str(err).strip() or err.__class__.__name__
+        return text
+
+    def _apply_task_data(self, data, error):
+        """主线程写入接口结果并重绘今日任务区（测试可直接调用）。"""
+        self._loading = False
+        self._task_error = error
+        self._task_data = data if isinstance(data, dict) else None
+        if self._closed:
+            return
+        self._render_today_tasks()
+        self._center_on_master()
+
+    def _make_task_row(self, task, done=False):
+        parent = self.today_rows_frame
+        frame = tk.Frame(parent, bg=PANEL)
+        frame.pack(fill="x", pady=(0, S2))
+        badge = tk.Label(
+            frame, text=star_label(task.get("star")), bg=PANEL_SOFT, fg=ACCENT,
+            font=(FONT_UI, 9, "bold"), width=9, pady=4,
+        )
+        badge.pack(side="left", padx=(0, S3))
+        mid = tk.Frame(frame, bg=PANEL)
+        mid.pack(side="left", fill="x", expand=True)
+        desc_text = format_task_description(task, getattr(self.app, "heroes", {}))
+        desc = tk.Label(
+            mid, text=desc_text, bg=PANEL, fg=TEXT, font=(FONT_UI, 10),
+            anchor="w", justify="left", wraplength=560,
+        )
+        desc.pack(anchor="w")
+        reward = tk.Label(
+            mid, text=reward_text(task), bg=PANEL, fg=MUTED, font=(FONT_UI, 9),
+            anchor="w",
+        )
+        reward.pack(anchor="w", pady=(1, 0))
+        status = tk.Label(
+            frame, text="已完成" if done else "未完成", bg=PANEL,
+            fg=SUCCESS if done else DANGER, font=(FONT_UI, 9, "bold"),
+        )
+        status.pack(side="right", padx=(S2, 0))
+        self.task_rows.append({
+            "task": task, "done": bool(done), "frame": frame,
+            "badge": badge, "desc": desc, "reward": reward, "status": status,
+        })
+        return frame
+
+    def _render_today_tasks(self):
+        if self._closed:
+            return
+        for w in self.today_rows_frame.winfo_children():
+            w.destroy()
+        self.task_rows = []
+        local_cnt = int(self.app.today_tasks.get(self.uid, 0) or 0)
+        if self._loading:
+            tk.Label(
+                self.today_rows_frame, text="正在加载今日任务…", bg=PANEL, fg=MUTED,
+                font=(FONT_UI, 10), anchor="w",
+            ).pack(anchor="w", pady=S2)
+            self.lbl_today_stat.configure(
+                text=f"本地记录今日 {local_cnt} 次", fg=MUTED,
+            )
+            return
+        if self._task_error:
+            row = tk.Frame(self.today_rows_frame, bg=PANEL)
+            row.pack(fill="x", pady=S1)
+            tk.Label(
+                row, text=f"今日任务加载失败：{self._task_error}", bg=PANEL,
+                fg=DANGER, font=(FONT_UI, 10), anchor="w", justify="left",
+                wraplength=620,
+            ).pack(side="left", fill="x", expand=True)
+            self._flat_button(row, "重试", self._load_tasks).pack(side="right")
+            self.lbl_today_stat.configure(
+                text=f"本地记录今日 {local_cnt} 次", fg=MUTED,
+            )
+            return
+        data = self._task_data or {}
+        cands = candidate_tasks(data)
+        done = completed_tasks(data)
+        count = len(done) if data else local_cnt
+        stat_fg = MUTED if count >= 3 else DANGER
+        self.lbl_today_stat.configure(
+            text=f"今日已完成 {count} 次 · 候选 {len(cands)} 个", fg=stat_fg,
+        )
+        for task in cands:
+            self._make_task_row(task, done=False)
+        if done:
+            tk.Label(
+                self.today_rows_frame, text="今日已完成", bg=PANEL, fg=MUTED,
+                font=(FONT_UI, 9, "bold"), anchor="w",
+            ).pack(anchor="w", pady=(S1, S1))
+            for task in done:
+                self._make_task_row(task, done=True)
+        if not cands and not done:
+            text = "今日没有候选任务" if data else "尚未获取到今日任务"
+            tk.Label(
+                self.today_rows_frame, text=text, bg=PANEL, fg=MUTED,
+                font=(FONT_UI, 10), anchor="w",
+            ).pack(anchor="w", pady=S2)
+
+    # ---------- 任务日历 ----------
+    def _shift_month(self, delta):
+        total = self._cal_year * 12 + (self._cal_month - 1) + int(delta)
+        self._cal_year, m0 = divmod(total, 12)
+        self._cal_month = m0 + 1
+        self._render_calendar()
+
+    def _go_current_month(self):
+        y, m, _d = (int(v) for v in self._today.split("-"))
+        self._cal_year, self._cal_month = y, m
+        self._render_calendar()
+
+    def _render_calendar(self):
+        if self._closed:
+            return
+        for w in self.cal_grid.winfo_children():
+            info = w.grid_info()
+            if info and int(info.get("row", 0)) >= 1:
+                w.destroy()
+        self.cal_cells = []
+        self.lbl_month.configure(text=f"{self._cal_year} 年 {self._cal_month} 月")
+        start, end = month_bounds(self._cal_year, self._cal_month)
+        counts = storage.task_counts_between(self.app.db_path, self.uid, start, end)
+        weeks = month_calendar(self._cal_year, self._cal_month)
+        for r, week in enumerate(weeks, start=1):
+            self.cal_grid.rowconfigure(r, minsize=58)
+            for c, day in enumerate(week):
+                if day == 0:
+                    tk.Frame(self.cal_grid, bg=BG).grid(
+                        row=r, column=c, sticky="nsew", padx=2, pady=2,
+                    )
+                    continue
+                ds = f"{self._cal_year:04d}-{self._cal_month:02d}-{day:02d}"
+                count = int(counts.get(ds, 0) or 0)
+                future = ds > self._today
+                is_today = ds == self._today
+                border = ACCENT if is_today else LINE
+                cell = tk.Frame(self.cal_grid, bg=PANEL,
+                                highlightbackground=border, highlightthickness=1)
+                cell.grid(row=r, column=c, sticky="nsew", padx=2, pady=2)
+                day_fg = ACCENT if is_today else (FAINT if future else MUTED)
+                tk.Label(
+                    cell, text=str(day), bg=PANEL, fg=day_fg,
+                    font=(FONT_UI, 8, "bold"), anchor="w",
+                ).pack(anchor="w", padx=S1, pady=(S1, 0))
+                if future:
+                    state = "future"
+                    text = " "
+                    fg, font = FAINT, (FONT_UI, 9)
+                elif count >= 3:
+                    state = "done"
+                    text = f"任务 {count} 次"
+                    fg, font = self.DONE_COLOR, (FONT_UI, 9)
+                else:
+                    state = "alert"
+                    text = f"任务 {count} 次"
+                    fg, font = DANGER, (FONT_UI, 10, "bold")
+                lbl = tk.Label(
+                    cell, text=text, bg=PANEL, fg=fg, font=font, anchor="w",
+                )
+                lbl.pack(anchor="w", padx=S1, pady=(2, S2))
+                self.cal_cells.append({
+                    "date": ds, "day": day, "count": count,
+                    "state": state, "cell": cell, "label": lbl,
+                })
+        try:
+            self.update_idletasks()
+        except tk.TclError:
+            pass

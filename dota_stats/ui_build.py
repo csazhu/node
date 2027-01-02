@@ -772,15 +772,25 @@ class UIBuildMixin:
                         today = ttk.Label(today_row, text=" ", style="CardSub.TLabel")
                         today.pack(side="left")
                         # 今日获得后面紧跟「任务 x 次」，未做完用显眼色，做完转普通灰字
-                        today_task = ttk.Label(today_row, text=" ", style="CardSub.TLabel")
+                        today_task = ttk.Label(today_row, text=" ", style="CardSub.TLabel",
+                                               cursor="hand2")
                         today_task.pack(side="left", padx=(S1, 0))
+                        today_task.bind(
+                            "<Button-1>",
+                            lambda e, u=person["uid"]: self._show_task_window(u),
+                        )
                         yesterday_row = tk.Frame(gains, bg=row_bg)
                         yesterday_row.pack(anchor="w")
                         yesterday = ttk.Label(yesterday_row, text=" ", style="CardSub.TLabel")
                         yesterday.pack(side="left")
                         # 昨日行同样带「任务 x 次」，与其它小字同款灰色
-                        yesterday_task = ttk.Label(yesterday_row, text=" ", style="CardSub.TLabel")
+                        yesterday_task = ttk.Label(yesterday_row, text=" ", style="CardSub.TLabel",
+                                                   cursor="hand2")
                         yesterday_task.pack(side="left", padx=(S1, 0))
+                        yesterday_task.bind(
+                            "<Button-1>",
+                            lambda e, u=person["uid"]: self._show_task_window(u),
+                        )
                     else:
                         expire = ttk.Label(top_row, text=" ", style="CardSub.TLabel")
                         expire.pack(side="left", anchor="s", padx=(S2, 0), pady=(0, 3))

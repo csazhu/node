@@ -1,8 +1,17 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "downloadUrl": "https://github.com/csazhu/node/releases/latest/download/dota-stats.exe",
   "releasePage": "https://github.com/csazhu/node/releases/latest",
   "changelog": [
+    {
+      "version": "1.4.1",
+      "date": "2027-01-02",
+      "items": [
+        "点击概览卡「任务 x 次」打开每日任务窗口：按成员自己的账号拉取今日 1/2/3 星候选任务、奖励分与今日已完成任务",
+        "每日任务窗口新增任务日历：可按月切换，每天显示「任务 x 次」，3 次灰字、0/1/2 次红色加粗，数据来自本地 SQLite task_bonus_log",
+        "界面细节：去除概览卡每格顶部灰白短线；属性对比窗口、下拉框、滚动条、输入框与表格统一深色样式，清除残留白底与浅色边框"
+      ]
+    },
     {
       "version": "1.4.0",
       "date": "2027-01-01",

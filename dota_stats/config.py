@@ -37,7 +37,7 @@ TOKEN_TIMEOUT = 10.0
 TOKEN_CACHE_TTL = 3000
 
 # ================= 版本与更新 =================
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.4.1"
 # 服务器版本清单：只维护 GitHub main 分支根目录的 version.json，改它即代表发新版；
 # 该文件不随 exe 打包，客户端启动时联网读取，失败静默跳过。
 VERSION_URL = "https://raw.githubusercontent.com/csazhu/node/main/version.json"
@@ -62,6 +62,11 @@ UPDATE_BAT_NAME = "_apply_update.bat"
 
 # 本地内置更新日志（离线也能查看）；服务器 version.json 的 changelog 用于提示新版本内容。
 CHANGELOG = [
+    {"version": "1.4.1", "date": "2027-01-02", "items": [
+        "点击概览卡「任务 x 次」打开每日任务窗口：按成员自己的账号拉取今日 1/2/3 星候选任务、奖励分与今日已完成任务",
+        "每日任务窗口新增任务日历：可按月切换，每天显示「任务 x 次」，3 次灰字、0/1/2 次红色加粗，数据来自本地 SQLite task_bonus_log",
+        "界面细节：去除概览卡每格顶部灰白短线；属性对比窗口、下拉框、滚动条、输入框与表格统一深色样式，清除残留白底与浅色边框",
+    ]},
     {"version": "1.4.0", "date": "2027-01-01", "items": [
         "新增会员每日 100 积分自动领取：打开客户端取到资料即领取，无开关；领过后今日不再请求接口，领取记录写入本地 SQLite 表 member_checkin_log（含补签天数与积分、领取时间）",
         "概览卡会员格缺口后显示领取状态：今日已领为绿色「今日100分」，有效会员今日未领为黄色「会员未签到」",

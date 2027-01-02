@@ -162,6 +162,7 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
                 self.fetchers[person["uid"]] = self.fetcher.for_identity(person)
         self._import_windows = {}
         self._property_window = None
+        self._task_window = None
         self.months = []
         self._months_rendered = False
         self._last_db_sig = None
@@ -253,7 +254,8 @@ class App(UIBuildMixin, UIFetchMixin, UIRenderMixin, UISyncMixin,
                 pass
             self._sync_window = None
         for win in list(getattr(self, "_import_windows", {}).values()) + [
-                getattr(self, "_property_window", None)]:
+                getattr(self, "_property_window", None),
+                getattr(self, "_task_window", None)]:
             try:
                 if win is not None:
                     win.destroy()
