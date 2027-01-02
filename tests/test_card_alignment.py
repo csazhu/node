@@ -65,6 +65,18 @@ class TestCardAlignment(unittest.TestCase):
                              f"第 {r} 行列边界应与表头一致")
         self.assertEqual(self.app._card_slots[0][0][2].cget("text"), "（1 点还没加）")
 
+    def test_overview_cells_have_no_top_short_line(self):
+        """概览卡每格顶部不再画灰白短线装饰（用户反馈猪猪上方有灰白横线）。"""
+        cf = self.app.cards_frame
+        for row in range(1, len(self.app.identities) * 2 + 1, 2):
+            for cell in cf.grid_slaves(row=row):
+                for child in cell.winfo_children():
+                    if isinstance(child, A.tk.Frame):
+                        self.assertFalse(
+                            str(child.cget("height")) == "2" and
+                            str(child.cget("bg")) == A.LINE,
+                            "单元格内不应再有 LINE 色 2px 装饰短线")
+
     def test_rebuild_rows_leaves_no_stale_widgets(self):
         self.root.deiconify()
         self.app._build_overview_rows()

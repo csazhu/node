@@ -746,8 +746,6 @@ class UIBuildMixin:
                 cell = tk.Frame(self.cards_frame, bg=row_bg)
                 cell.grid(row=data_row, column=i, sticky="ew",
                           padx=(S3, S2), pady=(S2, S2))
-                tk.Frame(cell, bg=LINE,
-                         height=2, width=28).pack(anchor="w", pady=(0, S1))
                 lbl = None
                 if i == 0:
                     # 成员格：主行是成员名，右侧同行放未加点黄字「（N 点还没加）」；
