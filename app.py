@@ -101,6 +101,7 @@ from dota_stats.theme import (
     BADGE_ALERT_BG,
     BADGE_ALERT_HOVER,
     BG,
+    BORDER_STRONG,
     BTN_HOVER,
     BTN_PRESSED,
     CHANGELOG_MAX_LINES,

@@ -6,7 +6,7 @@ import storage
 from .config import PREF_THEME
 from . import theme as _theme
 from .identity import ALL_DATES, ALL_PEOPLE
-from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, FULL, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, WARN, _divider
+from .theme import ACCENT, ACCENT_HOVER, ACCENT_SOFT, BG, BORDER_STRONG, BTN_HOVER, BTN_PRESSED, DANGER, FAINT, FONT_NUM, FONT_UI, FULL, LINE, MUTED, PANEL, PANEL_SOFT, S1, S2, S3, S4, S5, SUCCESS, TEXT, WARN, _divider
 
 
 # 战绩表里「排名 / 玩家 / 难度 / 组队」四列统一宽度：内容都短（1~2 位数字、2~4 字
@@ -16,6 +16,9 @@ SHORT_COL_WIDTH = 64
 # 这几列关掉 stretch：Treeview 默认把多余宽度按比例摊给所有列，不关的话
 # 上面设的 64px 会被撑到 80+，「窄一些」就落不了地；其余长内容列照常拉伸。
 SHORT_COLS = ("rank", "who", "difficulty", "party")
+# 四大区域（上1 顶栏 / 上2 概览 / 左列 / 右列）外框统一 2px 实线：
+# 用独立 BORDER_STRONG token，比 1px 内部分隔线 LINE 更深更明显，且两套主题随切随换。
+OUTER_BORDER_W = 2
 
 # 战绩表筛选口径：近期与最佳共用同一套选项与文案，只是默认值不同。
 # 「全部难度」放最后一项：前三个是具体难度，选完再回到全部更顺手。
@@ -188,8 +191,13 @@ class UIBuildMixin:
         self._apply_ttk_styles()
 
         # ---------- 应用头：左侧品牌与同步时间，右侧操作按主/次分层 ----------
-        top = ttk.Frame(self.root, style="Dark.TFrame")
-        top.pack(fill="x", padx=S5, pady=(S4, S3))
+        # 外框属于四大区域之一：2px BORDER_STRONG 实线包住整条顶栏
+        self.top_outer = tk.Frame(
+            self.root, bg=BORDER_STRONG, padx=OUTER_BORDER_W, pady=OUTER_BORDER_W
+        )
+        self.top_outer.pack(fill="x", padx=S5, pady=(S4, S3))
+        top = ttk.Frame(self.top_outer, style="Dark.TFrame", padding=(S3, S2))
+        top.pack(fill="x")
         tk.Frame(top, bg=ACCENT, width=3, height=38).pack(side="left", padx=(0, S3))
         brand = ttk.Frame(top, style="Dark.TFrame")
         brand.pack(side="left")
@@ -288,7 +296,9 @@ class UIBuildMixin:
         # 概览指标：多人横排矩阵（一人一行），排名 / 勇士 / 会员 / 总场次 / 胜率
         # 六个值同屏可见。骨架在启动时按身份数建好，数据到位只改文字不重建。
         self.cards_frame = tk.Frame(
-            self.root, bg=PANEL, highlightbackground=LINE, highlightthickness=1
+            self.root, bg=PANEL,
+            highlightbackground=BORDER_STRONG, highlightcolor=BORDER_STRONG,
+            highlightthickness=OUTER_BORDER_W,
         )
         self.cards_frame.pack(fill="x", padx=S5, pady=(S3, S3))
         # 排名列放「签到积分」副行 + 未签到黄字提示，比其它列宽一些；
@@ -323,9 +333,14 @@ class UIBuildMixin:
         body.columnconfigure(1, weight=1)
         body.rowconfigure(0, weight=1)
 
+        # 左列外框（四大区域之一）：包住统计区 + 会员预测 + 勇士计算整列
+        self.left_border = tk.Frame(
+            body, bg=BORDER_STRONG, padx=OUTER_BORDER_W, pady=OUTER_BORDER_W
+        )
+        self.left_border.grid(row=0, column=0, sticky="nsew")
         # 左列整体可滚动，新增面板不会把窗口撑爆
-        left_outer = ttk.Frame(body, style="Dark.TFrame")
-        left_outer.grid(row=0, column=0, sticky="nsew")
+        left_outer = ttk.Frame(self.left_border, style="Dark.TFrame")
+        left_outer.pack(fill="both", expand=True)
         self.left_canvas = tk.Canvas(left_outer, bg=BG, highlightthickness=0, width=524)
         left_sb = ttk.Scrollbar(
             left_outer, orient="vertical", command=self.left_canvas.yview, style="Dark.Vertical.TScrollbar"
@@ -555,9 +570,13 @@ class UIBuildMixin:
         self.war_hint = ttk.Label(war_box, text="", style="SoftMuted.TLabel", wraplength=420)
         self.war_hint.pack(anchor="w", pady=(S1, 0))
 
-        # 右侧：近期战绩 / 最佳战绩 两个 tab
-        right = ttk.Frame(body, style="Dark.TFrame")
-        right.grid(row=0, column=1, sticky="nsew", padx=(S4, 0))
+        # 右侧外框（四大区域之一）：包住近期战绩 / 最佳战绩两个 tab
+        self.right_border = tk.Frame(
+            body, bg=BORDER_STRONG, padx=OUTER_BORDER_W, pady=OUTER_BORDER_W
+        )
+        self.right_border.grid(row=0, column=1, sticky="nsew", padx=(S4, 0))
+        right = ttk.Frame(self.right_border, style="Dark.TFrame")
+        right.pack(fill="both", expand=True)
         right.rowconfigure(0, weight=1)
         right.columnconfigure(0, weight=1)
 

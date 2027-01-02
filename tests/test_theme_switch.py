@@ -89,6 +89,11 @@ class TestThemeSwitch(unittest.TestCase):
         # 未签到等待办提醒在白板里用琥珀警告色，不能跟着主按钮变蓝
         self.assertNotEqual(light["WARN"], light["ACCENT"])
         self.assertEqual(dark["WARN"], dark["ACCENT"])
+        # 四大区域外框必须比内部 1px 细线更深更明显，且两套主题各自独立
+        self.assertNotEqual(dark["BORDER_STRONG"], dark["LINE"])
+        self.assertNotEqual(light["BORDER_STRONG"], light["LINE"])
+        self.assertNotEqual(light["BORDER_STRONG"], light["BG"])
+        self.assertNotEqual(light["BORDER_STRONG"], light["PANEL"])
 
     def test_toggle_recolors_widgets_windows_and_persists(self):
         root, app = self._make_app()
@@ -112,6 +117,12 @@ class TestThemeSwitch(unittest.TestCase):
         self.assertEqual(storage.get_meta(app.db_path, PREF_THEME), "light")
         self.assertEqual(str(root.cget("bg")), light["BG"])
         self.assertEqual(str(app.cards_frame.cget("bg")), light["PANEL"])
+        # 四个大区外框：顶栏/概览/左列/右列全部切到白板强边框色，粗细为 2px
+        self.assertEqual(app.cards_frame.cget("highlightthickness"), 2)
+        self.assertEqual(str(app.cards_frame.cget("highlightbackground")),
+                         light["BORDER_STRONG"])
+        for frame in (app.top_outer, app.left_border, app.right_border):
+            self.assertEqual(str(frame.cget("bg")), light["BORDER_STRONG"])
         self.assertEqual(app.btn_theme.cget("text"), "主题：白板")
         self.assertEqual(str(style.lookup("SoftResult.TLabel", "background")), light["PANEL"])
         self.assertEqual(str(style.lookup("SoftResult.TLabel", "foreground")), light["TEXT"])
